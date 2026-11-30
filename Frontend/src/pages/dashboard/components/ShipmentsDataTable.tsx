@@ -1,36 +1,18 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import type {
 	HeaderContext,
 	CellContext,
 	Row,
-	HeaderGroup,
-	Cell,
 	ColumnDef,
-	SortingState as TanstackSortingState,
-} from "@tanstack/react-table";
-import {
-	flexRender,
-	getCoreRowModel,
-	useReactTable,
-	getPaginationRowModel,
-	getSortedRowModel,
 } from "@tanstack/react-table";
 
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import type { Shipment, ShipmentFilter } from "@/shared/interfaces/Interfaces";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import "dayjs/locale/ar";
 dayjs.extend(utc);
-import { PiCaretLeft, PiCaretRight, PiWarningCircle, PiCheckCircle } from "react-icons/pi";
+import { PiWarningCircle, PiCheckCircle } from "react-icons/pi";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useUserShipments } from "@/api/hooks/user/useUserShipments";
@@ -40,6 +22,7 @@ import { useProps } from "@/components/PropsProvider";
 import { useDeliverShipment } from "@/api/hooks/shipments/useDeliverShipment";
 import { shipmentFilters } from "@/pages/dashboard/config/filters";
 import { ReusableFilters } from "./filters/ReusableFilters";
+import { ReusableDataTable } from "./ReusableDataTable";
 
 dayjs.locale("ar");
 
@@ -68,7 +51,6 @@ function ActionsCell({ row }: { row: Row<Shipment> }) {
 export function ShipmentsDataTable() {
 	const { t } = useTranslation();
 	const { addNotification } = useNotification();
-	const [sorting, setSorting] = useState<TanstackSortingState>([]);
 	const [filters, setFilters] = useState<ShipmentFilter>({
 		search: "",
 		type: "",
@@ -110,7 +92,8 @@ export function ShipmentsDataTable() {
 		});
 	};
 
-	const columns: ColumnDef<Shipment>[] = [
+	const columns = useMemo<ColumnDef<Shipment>[]>(
+		() => [
 		{
 			accessorKey: "shipmentId",
 			header: ({ column }: HeaderContext<Shipment, unknown>) => (
@@ -281,24 +264,9 @@ export function ShipmentsDataTable() {
 				<ActionsCell row={row} />
 			),
 		},
-	];
-
-	const table = useReactTable({
-		data: shipments,
-		columns,
-		getCoreRowModel: getCoreRowModel(),
-		getPaginationRowModel: getPaginationRowModel(),
-		onSortingChange: setSorting,
-		getSortedRowModel: getSortedRowModel(),
-		state: {
-			sorting,
-		},
-		initialState: {
-			pagination: {
-				pageSize: 10,
-			},
-		},
-	});
+		],
+		[],
+	);
 
 	const hasActiveFilters =
 		filters.search ||
@@ -324,8 +292,7 @@ export function ShipmentsDataTable() {
 				/>
 			</div>
 
-			{/* Table section box */}
-			<div className="flex-1 rounded-xl border border-(--tertiary-color) bg-(--secondary-color) flex flex-col gap-4">
+			<div className="flex min-h-0 flex-1 flex-col">
 				{isLoading ? (
 					<div className="flex items-center justify-center flex-1">
 						<div className="text-center">
@@ -336,136 +303,18 @@ export function ShipmentsDataTable() {
 						</div>
 					</div>
 				) : shipments.length === 0 ? (
-					<div className="flex items-center justify-center flex-1">
+					<div className="flex flex-1 items-center justify-center rounded-xl border border-(--tertiary-color)/30 bg-(--secondary-color)">
 						<p className="font-main text-2xl text-(--primary-color)">
 							لا توجد حمولات
 						</p>
 					</div>
 				) : (
-					<div className="flex-1 overflow-hidden">
-						<Table className="h-full">
-							<TableHeader className="bg-(--tertiary-color)/10">
-								{table
-									.getHeaderGroups()
-									.map(
-										(
-											headerGroup: HeaderGroup<Shipment>,
-										) => (
-											<TableRow
-												key={headerGroup.id}
-												className="border-b border-(--tertiary-color)/50 hover:bg-transparent"
-											>
-												{headerGroup.headers.map(
-													(header: any) => (
-														<TableHead
-															key={
-																header.id
-															}
-															className="font-main font-semibold text-(--primary-text) px-4 py-3 text-right"
-														>
-															{header.isPlaceholder
-																? null
-																: flexRender(
-																		header
-																			.column
-																			.columnDef
-																			.header,
-																		header.getContext(),
-																	)}
-														</TableHead>
-													),
-												)}
-											</TableRow>
-										),
-									)}
-							</TableHeader>
-							<TableBody>
-								{table
-									.getRowModel()
-									.rows.map(
-										(
-											row: Row<Shipment>,
-										) => (
-											<TableRow
-												key={row.id}
-												className="border-b border-(--tertiary-color)/30 hover:bg-(--tertiary-color)/5 transition-colors"
-											>
-												{row
-													.getVisibleCells()
-													.map(
-														(
-															cell: Cell<
-																Shipment,
-																unknown
-															>,
-														) => (
-															<TableCell
-																key={
-																	cell.id
-																}
-																className="font-main text-(--primary-text) px-4 py-3"
-															>
-																{flexRender(
-																	cell
-																		.column
-																		.columnDef
-																		.cell,
-																	cell.getContext(),
-																)}
-															</TableCell>
-														),
-													)}
-											</TableRow>
-										),
-									)}
-							</TableBody>
-						</Table>
-					</div>
-				)}
-
-				{shipments.length > 0 && (
-					<div className="flex items-center justify-between p-2">
-						<div className="text-sm font-main text-(--secondary-text)">
-							الصفحة{" "}
-							<span className="font-semibold text-(--primary-text)">
-								{table.getState().pagination
-									.pageIndex + 1}
-							</span>{" "}
-							من{" "}
-							<span className="font-semibold text-(--primary-text)">
-								{table.getPageCount()}
-							</span>
-							- إجمالي{" "}
-							<span className="font-semibold text-(--primary-color)">
-								{shipments.length}
-							</span>{" "}
-							حمولة
-						</div>
-						<div className="flex items-center gap-2">
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								onClick={() => table.previousPage()}
-								disabled={!table.getCanPreviousPage()}
-								className="font-main text-lg"
-							>
-								<PiCaretRight className="mr-1" />
-								السابق
-							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								onClick={() => table.nextPage()}
-								disabled={!table.getCanNextPage()}
-								className="font-main text-lg"
-							>
-								التالي
-								<PiCaretLeft className="ml-1" />
-							</Button>
-						</div>
-					</div>
+					<ReusableDataTable
+						data={shipments}
+						columns={columns}
+						getRowId={(shipment) => shipment.id}
+						totalLabel="حمولة"
+					/>
 				)}
 			</div>
 		</div>

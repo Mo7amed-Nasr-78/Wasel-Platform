@@ -2,12 +2,12 @@ import Stats from "./components/Stats";
 import ActiveShipments from "./components/ActiveShipments";
 import RecentOffers from "./components/RecentOffers";
 import TrackingPreview from "./components/TrackingPreview";
-// import ActivityTimeline from "./components/ActivityTimeline";
 import DashHeader from "./components/DashHeader";
 
 function DashHome() {
+
 	return (
-		<div className="w-full h-full overflow-hidden flex flex-col">
+		<div className="w-full h-full flex flex-col">
 			<DashHeader title="الرئيسية"/>
 
 			{/* Scrollable Content */}
@@ -34,11 +34,6 @@ function DashHome() {
 					<div className="col-span-12 lg:col-span-6">
 						<TrackingPreview />
 					</div>
-
-					{/* Activity Timeline (6/12) */}
-					{/* <div className="col-span-12 lg:col-span-6">
-						<ActivityTimeline />
-					</div> */}
 				</div>
 
 				{/* Footer spacer */}

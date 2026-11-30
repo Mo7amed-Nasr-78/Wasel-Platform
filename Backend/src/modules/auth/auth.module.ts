@@ -5,15 +5,14 @@ import { PrismaService } from '@/database/prisma/prisma.service';
 import { JwtModule } from '@nestjs/jwt';
 import { WalletService } from '../wallet';
 import { StripeService } from '../stripe';
-import { BullModule } from '@nestjs/bullmq';
-import { EmailService } from '@/jobs/email/email.service';
+import { EmailModule } from '@/jobs/email/email.module';
 
 @Module({
   imports: [
     JwtModule.register({
       secret: process.env.JWT_SECRET,
     }),
-    BullModule.registerQueue({ name: 'email' }),
+    EmailModule
   ],
   controllers: [AuthController],
   providers: [
@@ -21,7 +20,6 @@ import { EmailService } from '@/jobs/email/email.service';
     PrismaService,
     WalletService,
     StripeService,
-    EmailService,
   ],
 })
 export class AuthModule {}

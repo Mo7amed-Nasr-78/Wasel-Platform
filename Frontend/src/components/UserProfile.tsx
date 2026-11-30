@@ -68,14 +68,14 @@ function UserProfile() {
 										وحدة التحكم
 									</DropdownMenuItem>
 								</Link>
-								<DropdownMenuItem className="font-main text-base font-light px-3 py-2 hover:bg-(--primary-color)/10 cursor-pointer">
+								{/* <DropdownMenuItem className="font-main text-base font-light px-3 py-2 hover:bg-(--primary-color)/10 cursor-pointer">
 									<CreditCardIcon className="text-(--secondary-text)"/>
 									الفواتير
 								</DropdownMenuItem>
 								<DropdownMenuItem className="font-main text-base font-light px-3 py-2 hover:bg-(--primary-color)/10 cursor-pointer">
 									<SettingsIcon className="text-(--secondary-text)"/>
 									الإعدادت
-								</DropdownMenuItem>
+								</DropdownMenuItem> */}
 							</DropdownMenuGroup>
 							<DropdownMenuSeparator />
 							<DropdownMenuItem onClick={() => mutate()} className="font-main text-base font-light px-3 py-2 hover:bg-(--primary-color)/10 cursor-pointer">

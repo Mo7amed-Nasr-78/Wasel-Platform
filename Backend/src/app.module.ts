@@ -4,7 +4,7 @@ import { AppService } from './app.service';
 import { UserModule } from './modules/user/user.module';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthModule } from './modules/auth/auth.module';
-import { AuthGuard } from './common/guards/jwtAuthGuard';
+import { AuthGuard } from './common/guards/jwtAuth.guard';
 import { ShipmentsModule } from './modules/shipments/shipments.module';
 import { OffersModule } from './modules/offers/offers.module';
 import { AddressController } from './modules/address/address.controller';
@@ -22,14 +22,23 @@ import { TrucksModule } from './modules/trucks/trucks.module';
 import { DriversModule } from './modules/drivers/drivers.module';
 import { StripeModule } from './modules/stripe';
 import { BullModule } from '@nestjs/bullmq';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { QueueOptions } from 'bullmq';
+import { ConfigModule } from '@nestjs/config';
 import { EmailModule } from './jobs/email/email.module';
+import { NotificationsModule } from './jobs/notifications/notifications.module';
+import { UserNotificationsModule } from './modules/notifications/notifications.module';
+import { RedisModule } from './shared/services/redis/redis.module';
+import { REDIS_CLIENT } from './shared/services/redis/redis.constants';
+import Redis from 'ioredis';
+import { CompaniesModule } from './modules/companies/companies.module';
+import { TrackingModule } from './modules/tracking/tracking.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
     }),
+    RedisModule,
     UserModule,
     AuthModule,
     JwtModule.register({
@@ -39,22 +48,12 @@ import { EmailModule } from './jobs/email/email.module';
       },
     }),
     BullModule.forRootAsync({
-      imports: [ConfigModule],
+      imports: [RedisModule],
 
-      inject: [ConfigService],
+      inject: [REDIS_CLIENT],
 
-      useFactory: (configService: ConfigService) => ({
-        connection: {
-          host: configService.getOrThrow<string>('REDIS_HOST'),
-
-          port: Number(configService.getOrThrow<number>('REDIS_PORT')),
-
-          username: configService.getOrThrow<string>('REDIS_USERNAME'),
-
-          password: configService.getOrThrow<string>('REDIS_PASSWORD'),
-          connectTimeout: 10000,
-          maxRetriesPerRequest: null,
-        },
+      useFactory: (redis: Redis): QueueOptions => ({
+        connection: redis as unknown as QueueOptions['connection'],
       }),
     }),
     ShipmentsModule,
@@ -66,8 +65,12 @@ import { EmailModule } from './jobs/email/email.module';
     WalletModule,
     TrucksModule,
     DriversModule,
+    CompaniesModule,
+    TrackingModule,
     StripeModule,
     EmailModule,
+    NotificationsModule,
+    UserNotificationsModule,
   ],
   controllers: [
     AppController,

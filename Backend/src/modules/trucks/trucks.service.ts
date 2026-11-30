@@ -1,10 +1,11 @@
 import { PrismaService } from '@/database/prisma/prisma.service';
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
-import { Role, Truck, VerificationStatus } from '@prisma/client';
+import { Truck, UserRole, VerificationStatus } from '@prisma/client';
 import { AddTruckDto } from './dto/addTruckDto';
 import { UpdateTruckDto } from './dto/updateTruckDto';
 import { TruckAttachments } from '@/shared/interfaces/interfaces';
 import { R2Service } from '@/shared/services/r2/r2.service';
+import { NotificationsService } from '@/jobs/notifications/notifications.service';
 import * as path from 'path';
 
 @Injectable()
@@ -12,6 +13,7 @@ export class TrucksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly r2: R2Service,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   // Helper method
@@ -42,16 +44,42 @@ export class TrucksService {
     return truck;
   }
 
+  async commentTruck(truckId: string, comment: string) {
+    const truck = await this.prisma.truck.findUnique({
+      where: { id: truckId },
+      select: {
+        id: true,
+        company: {
+          select: { userId: true },
+        },
+      },
+    });
+
+    if (!truck) {
+      throw new HttpException('Truck not found', HttpStatus.NOT_FOUND);
+    }
+
+    return this.notificationsService.sendNotificationToUser(
+      truck.company.userId,
+      {
+        title: 'New comment on your truck',
+        message: comment,
+        type: 'TRUCK_COMMENT',
+        truckId: truck.id,
+      },
+    );
+  }
+
   async getTrucks(userId, role): Promise<Truck[]> {
 
     let trucks = [];
 
-    if (Role.ADMIN.includes(role)) {
+    if (UserRole.ADMIN.includes(role)) {
       trucks = await this.prisma.truck.findMany();
     } else {
       trucks = await this.prisma.truck.findMany({
         where: {
-          profile: {
+          company: {
             userId,
           },
         },
@@ -109,7 +137,7 @@ export class TrucksService {
         truck_num: dto.truck_num,
         truck_model: dto.truck_model,
         truck_type: dto.truck_type,
-        profile: {
+        company: {
           connect: {
             userId: sub,
           },
@@ -180,7 +208,7 @@ export class TrucksService {
     const truck = await this.prisma.truck.findUnique({
       where: {
         id: truckId,
-        profile: {
+        company: {
           userId: sub,
         },
       },

@@ -13,11 +13,17 @@ interface FilterDateProps {
 	label: string;
 	value: string | undefined;
 	onChange: (value: string | undefined) => void;
+	placeholder?: string;
 }
 
 dayjs.locale("ar");
 
-export function FilterDate({ label, value, onChange }: FilterDateProps) {
+export function FilterDate({
+	label,
+	value,
+	onChange,
+	placeholder = "اختر تاريخ",
+}: FilterDateProps) {
 	const [open, setOpen] = useState(false);
 
 	const date = value ? dayjs(value, "YYYY-MM-DD").toDate() : undefined;
@@ -39,7 +45,7 @@ export function FilterDate({ label, value, onChange }: FilterDateProps) {
 								: "text-(--secondary-text)/50"
 						}
 					>
-						{displayValue || "اختر تاريخ"}
+						{displayValue || placeholder}
 					</span>
 					<PiCalendar className="text-(--secondary-text) text-lg shrink-0" />
 				</PopoverTrigger>

@@ -4,17 +4,21 @@ import { initReactI18next } from "react-i18next";
 import Backend from "i18next-http-backend";
 import LanguageDetector from "i18next-browser-languagedetector";
 
-i18n
-.use(Backend)
-.use(LanguageDetector)
-.use(initReactI18next)
-.init({
-    fallbackLng: 'ar',
-    debug: true,
-
-    interpolation: {
-        escapeValue: false
-    }
-});
+i18n.use(Backend)
+	.use(LanguageDetector)
+	.use(initReactI18next)
+	.init({
+		lng: "ar",
+		fallbackLng: "ar",
+		supportedLngs: ["ar", "en"],
+		debug: import.meta.env.DEV,
+		load: "languageOnly",
+		backend: {
+			loadPath: "/locales/{{lng}}/{{ns}}.json",
+		},
+		interpolation: {
+			escapeValue: false,
+		},
+	});
 
 export default i18n;

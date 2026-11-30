@@ -1,11 +1,11 @@
 import { Button } from "@/components/ui/button";
-import { 
-	// PiStar, 
-	PiCheckCircle, 
-	PiXCircle, 
+import {
+	PiArrowLeft,
+	PiCheckCircle,
 	PiChatDots,
 	PiMapPin,
-	PiPackage
+	PiPackage,
+	PiXCircle,
 } from "react-icons/pi";
 import { useRecentOffer } from "@/api/hooks/offers/useRecentOffer";
 import { Link } from "react-router-dom";
@@ -13,87 +13,67 @@ import { useAcceptOffer } from "@/api/hooks/offers/useAcceptOffer";
 import { useRejectOffer } from "@/api/hooks/offers/useRejectOffer";
 import { Spinner } from "@/components/ui/spinner";
 import { useProps } from "@/components/PropsProvider";
-import { useTranslation } from "react-i18next";
 
 function RecentOffers() {
-	const { t } = useTranslation();
 	const { user } = useProps();
 	const { data } = useRecentOffer();
 	const recentOffers = data?.data;
 
-	// const isIndependentCarrier = user?.role === "INDEPENDENT_CARRIER";
-	const isCarrierCompany = user?.role === "CARRIER_COMPANY";
-	const isManufacturer = user?.role === "MANUFACTURER";
+	const isTransportation = user?.companyType === "TRANSPORTATION";
+	const isManufacturer = user?.companyType === "MANUFACTURER";
 
-	const { mutate: acceptOffer, isPending: isRejectPending } = useAcceptOffer();
-	const { mutate: rejectOffer, isPending: isAcceptPending } = useRejectOffer();
-	
+	const { mutate: acceptOffer, isPending: isAcceptPending } = useAcceptOffer();
+	const { mutate: rejectOffer, isPending: isRejectPending } = useRejectOffer();
+
 	const handleOfferAction = (action: string, offerId: string) => {
 		if (action === "reject") {
 			if (!offerId) return;
 			rejectOffer(offerId);
 		}
-		
+
 		if (action === "accept") {
 			if (!offerId) return;
 			acceptOffer(offerId);
 		}
-	}
-
-	// const renderStars = (rating: number) => {
-	// 	return (
-	// 		<div className="flex items-center gap-1">
-	// 			{[1, 2, 3, 4, 5].map((i) => (
-	// 				<PiStar
-	// 					key={i}
-	// 					className={`text-sm ${
-	// 						i <= Math.floor(rating)
-	// 							? "fill-yellow-500 text-yellow-500"
-	// 							: "text-gray-300"
-	// 					}`}
-	// 				/>
-	// 			))}
-	// 		</div>
-	// 	);
-	// };
+	};
 
 	const getStatusBadgeColor = (
-	status: "PENDING" | "ACCEPTED" | "REJECTED" | undefined,
-): {
-	bg: string;
-	text: string;
-	label: string;
-} => {
-	switch (status) {
-		case "PENDING":
-			return {
-				bg: "bg-yellow-500/10",
-				text: "text-yellow-700",
-				label: "قيد الانتظار",
-			};
-		case "REJECTED":
-			return {
-				bg: "bg-red-500/10",
-				text: "text-red-700",
-				label: "مرفوض",
-			};
-		case "ACCEPTED":
-			return {
-				bg: "bg-green-500/10",
-				text: "text-green-700",
-				label: "مقبول",
-			};
-		default:
-			return { bg: "", text: "", label: "" };
-	}
-};
+		status: "PENDING" | "ACCEPTED" | "REJECTED" | undefined,
+	): {
+		bg: string;
+		text: string;
+		label: string;
+	} => {
+		switch (status) {
+			case "PENDING":
+				return {
+					bg: "bg-yellow-500/10",
+					text: "text-yellow-700",
+					label: "قيد الانتظار",
+				};
+			case "REJECTED":
+				return {
+					bg: "bg-red-500/10",
+					text: "text-red-700",
+					label: "مرفوض",
+				};
+			case "ACCEPTED":
+				return {
+					bg: "bg-green-500/10",
+					text: "text-green-700",
+					label: "مقبول",
+				};
+			default:
+				return { bg: "", text: "", label: "" };
+		}
+	};
 
 	return (
 		<div className="w-full h-full bg-(--secondary-color) rounded-20 p-6 border border-(--tertiary-color)/20">
 			<div className="flex items-center justify-between mb-3">
 				<h2 className="text-xl font-bold text-(--primary-text)">
-					{ isManufacturer && ("آخر العروض المستلمة") }
-					{ isCarrierCompany && ("آخر عروضك") }
+					{isManufacturer && "آخر العروض المستلمة"}
+					{isTransportation && "آخر عروضك"}
 				</h2>
 				<span className="text-sm text-(--tertiary-color)">
 					{recentOffers?.length} عرض
@@ -106,141 +86,122 @@ function RecentOffers() {
 						<PiChatDots className="text-3xl text-(--primary-color)" />
 					</div>
 					<p className="text-(--tertiary-color) text-center">
-						{ isManufacturer? "لم تتلقى أي عروض حتى الآن": "أخر عروضك حتى الآن" }
+						{isManufacturer
+							? "لم تتلقى أي عروض حتى الآن"
+							: "أخر عروضك حتى الآن"}
 					</p>
 				</div>
 			) : (
 				<div className="space-y-3 max-h-96 overflow-y-auto scrollbar-hidden">
-						{recentOffers?.map((offer) => { 
-							const statusColor = getStatusBadgeColor(offer.status);
-							return (
-								<div
-									key={offer.id}
-									className={`p-3 rounded-xl transition-all border border-(--primary-color)/25 bg-(--primary-color)/4`}
-								>
-									<div className="flex flex-col items-start justify-between">
-										<div className="w-full flex items-center justify-between pb-2 mb-3 border-b">
-											<div className="flex items-center gap-2">
-												<div className="w-11 h-11 flex items-center justify-center rounded-full border border-(--tertiary-color)/50 bg-(--tertiary-color)/10">
-													<PiPackage className="text-2xl text-(--secondary-text)"/>
-												</div>
-												<div className="flex flex-col gap-0">
-													<h3 className="text-xs font-semibold text-(--secondary-text)">رقم الشحنة</h3>
-													<Link to={`/dashboard/shipments/${offer.shipment?.id}`}>
-														<p className="text-sm text-(--primary-text) hover:text-(--primary-color) underline">
-															{
-																offer.shipment?.shipmentId
-															}
-														</p>
-													</Link>
-												</div>
-											</div>
-											<span className={`text-xs px-3 py-1 rounded-full ${statusColor.text} ${statusColor.bg}`}>{ statusColor.label }</span>
+					{recentOffers?.map((offer) => {
+						const statusColor = getStatusBadgeColor(offer.status);
+						return (
+							<div
+								key={offer.id}
+								className="rounded-xl border border-(--tertiary-color)/20 bg-(--secondary-color) p-3 transition-colors hover:border-(--primary-color)/40"
+							>
+								<div className="flex items-center justify-between gap-3">
+									<div className="flex min-w-0 items-center gap-2.5">
+										<div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-(--primary-color)/10 text-(--primary-color)">
+											<PiPackage className="text-lg" />
 										</div>
-										
-										<div className="w-full px-2 flex-1">
-											{/* <div className="flex items-center justify-between gap-2 mb-3">
-												<h3 className="font-bold text-(--primary-text) truncate">
-													{ isManufacturer && (offer.profile.first_name + " " + offer.profile.last_name) }
-													{ isCarrierCompany && (offer.profile.company_name) }
-												</h3>
-												{offer.isBestOffer && (
-													<span className="text-[10px] px-3 py-1 bg-(--primary-color) text-(--secondary-color) rounded-full whitespace-nowrap">
-														أفضل عرض
-													</span>
-												)}
-											</div> */}
-
-											{/* <div className="flex items-center gap-2 mb-3">
-												{renderStars(
-													offer.rating,
-												)}
-												<span className="text-sm text-(--tertiary-color)">
-													{offer.rating}{" "}
-													(
-													{
-														offer.reviewsCount
-													}
-													)
-												</span>
-											</div> */}
-
-											<div className="flex flex-col items-center gap-2">
-												<div className="w-full flex items-center gap-6">
-													<div className="flex flex-col">
-														<p className="text-(--secondary-text) text-sm mb-1">
-															السعر
-														</p>
-														<p className="font-bold text-(--primary-color) text-base">
-															{
-																offer.price
-															}
-														</p>
-													</div>
-													<div className="flex flex-col">
-														<p className="text-(--secondary-text) text-sm mb-1">
-															الوقت المتوقع
-														</p>
-														<p className="font-bold text-(--primary-text)">
-															{
-																offer.shipment?.ETA
-															}
-														</p>
-													</div>
-												</div>
-												<div className="w-full flex items-center gap-1">
-													<PiMapPin className="text-base text-(--primary-color)"/>
-													<p className="text-sm font-normal text-(--primary-text)">
-														{ offer.shipment?.origin } / { offer.shipment?.destination }
-													</p>
-												</div>
-											</div>
+										<div className="min-w-0">
+											<p className="font-main text-[11px] leading-4 text-(--secondary-text)">
+												رقم الشحنة
+											</p>
+											<Link
+												to={`/dashboard/shipments/${offer.shipment?.id}`}
+												className="block truncate font-main text-sm font-semibold text-(--primary-text) hover:text-(--primary-color)"
+											>
+												{offer.shipment?.shipmentId}
+											</Link>
 										</div>
+									</div>
+									<span
+										className={`shrink-0 rounded-full px-2.5 py-1 font-main text-[11px] font-medium ${statusColor.text} ${statusColor.bg}`}
+									>
+										{statusColor.label}
+									</span>
+								</div>
 
-										{isManufacturer && (
-											<div className="flex items-center gap-2 mt-3 px-2">
-												<Button
-													size="sm"
-													className="h-9 px-6 rounded-8 bg-(--primary-color) hover:bg-(--primary-color)/80 whitespace-nowrap text-sm"
-													onClick={() => handleOfferAction("accept", offer.id)}
-													disabled={isAcceptPending}
-												>
-													{
-														!isAcceptPending?
-															<>
-																<PiCheckCircle className="text-lg" />
-																قبول
-															</>
-														:
-															<Spinner />
-
-													}
-												</Button>
-												<Button
-													size="sm"
-													variant="outline"
-													className="h-9 px-6 rounded-8 whitespace-nowrap text-sm"
-													onClick={() => handleOfferAction("reject", offer.id)}
-													disabled={isRejectPending}
-												>
-													{
-														!isRejectPending?
-															<>
-																<PiXCircle className="text-lg" />
-																رفض
-															</>
-														:
-															<Spinner />
-
-													}
-												</Button>
-											</div>
-										) }
+								<div className="mt-3 grid grid-cols-2 gap-2">
+									<div className="rounded-lg bg-(--primary-color)/5 px-3 py-2">
+										<p className="font-main text-[11px] text-(--secondary-text)">
+											السعر
+										</p>
+										<p className="mt-0.5 truncate font-main text-base font-bold leading-tight text-(--primary-color)">
+											{offer.price}
+										</p>
+									</div>
+									<div className="rounded-lg bg-(--tertiary-color)/5 px-3 py-2">
+										<p className="font-main text-[11px] text-(--secondary-text)">
+											الوقت المتوقع
+										</p>
+										<p className="mt-0.5 truncate font-main text-sm font-semibold leading-tight text-(--primary-text)">
+											{offer.shipment?.ETA}
+										</p>
 									</div>
 								</div>
-							)
-						}
-					)}
+
+								<div className="mt-2 flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-(--secondary-text)">
+									<PiMapPin className="shrink-0 text-base text-(--primary-color)" />
+									<p className="min-w-0 truncate font-main text-xs">
+										{offer.shipment?.origin}
+									</p>
+									<PiArrowLeft className="shrink-0 text-xs text-(--tertiary-color)" />
+									<p className="min-w-0 truncate font-main text-xs">
+										{offer.shipment?.destination}
+									</p>
+								</div>
+
+								{isManufacturer && (
+									<div className="mt-2 flex items-center gap-2 border-t border-(--tertiary-color)/15 pt-2">
+										<Button
+											size="sm"
+											className="h-8 flex-1 gap-1.5 rounded-lg bg-(--primary-color) px-3 text-xs hover:bg-(--primary-color)/80"
+											onClick={() =>
+												handleOfferAction(
+													"accept",
+													offer.id,
+												)
+											}
+											disabled={isAcceptPending}
+										>
+											{isAcceptPending ? (
+												<Spinner />
+											) : (
+												<>
+													<PiCheckCircle className="text-base" />
+													قبول
+												</>
+											)}
+										</Button>
+										<Button
+											size="sm"
+											variant="outline"
+											className="h-8 flex-1 gap-1.5 rounded-lg px-3 text-xs"
+											onClick={() =>
+												handleOfferAction(
+													"reject",
+													offer.id,
+												)
+											}
+											disabled={isRejectPending}
+										>
+											{isRejectPending ? (
+												<Spinner />
+											) : (
+												<>
+													<PiXCircle className="text-base" />
+													رفض
+												</>
+											)}
+										</Button>
+									</div>
+								)}
+							</div>
+						);
+					})}
 				</div>
 			)}
 		</div>

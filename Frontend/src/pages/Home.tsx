@@ -256,7 +256,7 @@ function Home() {
 						<h1 className="w-full lg:w-4/5 font-main text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-[80px] font-extrabold text-(--primary-text) capitalize leading-10 sm:leading-12 md:leading-16 lg:leading-18 xl:leading-24 mb-4">
 							وصل <span className="text-(--primary-color)">حمولتك</span> بأمان وسرعة
 						</h1>
-						<h2 className="w-full lg:w-4/5 font-main font-medium text-sm sm:text-base md:text-base lg:text-lg xl:text-xl text-(--secondary-text) leading-6 sm:leading-7 lg:leading-8 xl:leading-9 mb-8 lg:mb-10 xl:mb-12">
+						<h2 className="w-full lg:w-4/5 font-main font-medium text-sm sm:text-base md:text-base lg:text-lg xl:text-xl text-(--secondary-text) leading-6 sm:leading-7 lg:leading-8 xl:leading-9 mb-8 lg:mb-8">
 							سواء كنت صاحب حمولة تبحث عن أفضل عروض الشحن، أو ناقلًا تريد زيادة دخلك، موقعنا يوفر لك المنصة المثالية لتوصيل الحمولات بكل سهولة وأمان.
 						</h2>
 						<div className="flex items-center gap-5 mb-4">

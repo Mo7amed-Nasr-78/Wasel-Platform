@@ -21,6 +21,9 @@ export interface Shipment {
 	description: string;
 	ETA?: string;
 	distance?: string;
+	trackingLongitude?: string;
+	trackingLatitude?: string;
+	trackingEta?: string;
 	status?:
 		| "PENDING"
 		| "IN_PROGRESS"
@@ -53,6 +56,11 @@ export interface Shipment {
 		userId: string;
 		first_name: string;
 		last_name: string;
+	};
+	company?: {
+		id: string;
+		userId?: string;
+		companyName: string | null;
 	};
 
 	acceptedOffer?: {
@@ -94,7 +102,7 @@ export interface OfferResponse {
 	proposal: string;
 	status: "PENDING" | "ACCEPTED" | "REJECTED";
 	createdAt: string;
-	profileId: string;
+	companyId: string;
 	profile: {
 		username: string;
 		first_name: string | null;
@@ -170,6 +178,9 @@ export interface ShipmentFilter {
 	maxWeight: number | undefined;
 	pickupAt: string | undefined;
 	deliveryAt: string | undefined;
+	noFriday?: boolean;
+	additionalInsurance?: boolean;
+	twoDrivers?: boolean;
 }
 
 export interface Offer {
@@ -225,7 +236,7 @@ export interface Driver {
 	national_id_card_back: string;
 	status: "PENDING" | "AVAILABLE" | "IN_WORK" | "IN_REST";
 	verificationStatus: "PENDING" | "VERIFIED";
-	profileId: string;
+	companyId: string;
 	currentDriverVacation?: Vacation | null;
 }
 
@@ -255,7 +266,7 @@ export interface Truck {
 	verificationStatus: "PENDING" | "VERIFIED";
 	createdAt: string;
 	updatedAt: string;
-	profileId: string;
+	companyId: string;
 }
 
 export interface UserProfile {
@@ -272,6 +283,7 @@ export interface UserProfile {
 	commercialRegister: string | null;
 	carCount: number | null;
 	role: string;
+	permissions?: string[];
 	isActive: boolean;
 	verify: boolean;
 	createdAt: string;

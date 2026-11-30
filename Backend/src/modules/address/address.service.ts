@@ -33,7 +33,7 @@ export class AddressService {
   }
 
   async newAddress(
-    profileId,
+    userId: string,
     { city, state, country }: CreateAddressDTO,
   ): Promise<Address> {
     const existingAddress = await this.prisma.address.findMany({
@@ -56,7 +56,11 @@ export class AddressService {
         city,
         state,
         country,
-        profileId,
+        company: {
+          connect: {
+            userId,
+          },
+        },
       },
     });
 

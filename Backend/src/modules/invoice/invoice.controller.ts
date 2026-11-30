@@ -9,7 +9,7 @@ import {
   Body,
 } from '@nestjs/common';
 import { InvoiceService } from './invoice.service';
-import { AuthGuard } from '@/common/guards/jwtAuthGuard';
+import { AuthGuard } from '@/common/guards/jwtAuth.guard';
 import { CreateInvoiceDTO } from './dto/create-invoice.dto';
 import { InvoiceStatus } from '@prisma/client';
 

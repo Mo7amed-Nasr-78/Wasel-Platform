@@ -1,8 +1,9 @@
-import { Role } from '@prisma/client';
+import { CompanyType } from '@prisma/client';
 import {
   IsEmail,
   IsEnum,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Matches,
   MinLength,
@@ -16,6 +17,9 @@ export class SignupDto {
   })
   username: string;
 
+  @IsOptional()
+  companyName: string;
+
   @IsEmail()
   email: string;
 
@@ -23,8 +27,8 @@ export class SignupDto {
   password: string;
 
   @IsNotEmpty()
-  @IsEnum(Role, {
-    message: 'Invalid user role',
+  @IsEnum(CompanyType, {
+    message: 'Invalid user companyType',
   })
-  role: Role;
+  companyType: CompanyType;
 }

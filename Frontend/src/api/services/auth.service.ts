@@ -1,4 +1,4 @@
-import { publicHttpClient, privateHttpClient } from "../client/HttpClient";
+import { publicHttpClient } from "../client/HttpClient";
 
 class AuthService {
 
@@ -6,7 +6,7 @@ class AuthService {
 		return publicHttpClient.post(`/auth/refresh`);
 	}
 
-	signup(data: { role: string | null, username: string, email: string, password: string }) {
+	signup(data: { companyType: string, username: string, email: string, password: string }) {
 		return publicHttpClient.post(`/auth/signup`, data)
 	}
 

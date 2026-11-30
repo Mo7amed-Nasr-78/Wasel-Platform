@@ -1,11 +1,13 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
-import * as cookieParser from "cookie-parser";
+import * as cookieParser from 'cookie-parser';
 // import { PrismaExceptions } from './common/filters/prisma-exception.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
+  app.enableShutdownHooks();
 
   app.enableCors({
     origin: ['http://localhost:5173'],
@@ -22,16 +24,29 @@ async function bootstrap() {
     }),
   );
 
-  // app.use(
-    // session({
-    //   secret: 'my-secret',
-    //   resave: false,
-    //   saveUninitialized: false,
-    // }),
-    // cookieParser()
-  // ),
   app.use(cookieParser());
   // app.useGlobalFilters(new PrismaExceptions());
+
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('Wasel Platform API')
+    .setDescription('API documentation for the Wasel Platform backend.')
+    .setVersion('1.0')
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        in: 'header',
+      },
+      'bearer',
+    )
+    .build();
+  const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('api/docs', app, swaggerDocument, {
+    swaggerOptions: {
+      persistAuthorization: true,
+    },
+  });
 
   await app.listen(process.env.PORT ?? 3002);
 }

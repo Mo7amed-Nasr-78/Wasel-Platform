@@ -1,7 +1,6 @@
 import { PrismaService } from '@/database/prisma/prisma.service';
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
-import { WalletService } from '../wallet';
-import { Role, ShipmentStatus } from '@prisma/client';
+import { CompanyType, ShipmentStatus, UserRole } from '@prisma/client';
 
 @Injectable()
 export class DashboardService {
@@ -11,24 +10,23 @@ export class DashboardService {
     ) {}
 
     async getStats (req) {
-        const userId = req.user.sub as string;
-        const role: Role = req.user.role;
+        const { sub: userId, companyType, role } = req.user;
 
         let res = {};
 
-        const shipments  = await this.prismaService.shipment.count({
-            where: {
-                profile: {
-                    userId
+        if (CompanyType.TRANSPORTATION.includes(companyType) || CompanyType.MANUFACTURER.includes(companyType)) {
+            const shipments  = await this.prismaService.shipment.count({
+                where: {
+                    company: {
+                        userId
+                    }
                 }
-            }
-        });
+            });
 
-        if (Role.CARRIER_COMPANY.includes(role) || Role.MANUFACTURER.includes(role)) {
             const activeShipments = await this.prismaService.shipment.count({
                 where: {
-                    status: Role.CARRIER_COMPANY.includes(role)? ShipmentStatus.IN_PROGRESS : ShipmentStatus.PENDING,
-                    profile: {
+                    status: CompanyType.TRANSPORTATION.includes(companyType)? ShipmentStatus.IN_PROGRESS : ShipmentStatus.PENDING,
+                    company: {
                         userId
                     }, 
                 }
@@ -37,7 +35,7 @@ export class DashboardService {
             const compoletedShipments = await this.prismaService.shipment.count({
                 where: {
                     status: ShipmentStatus.DELIVERED,
-                    profile: {
+                    company: {
                         userId
                     }
                 }
@@ -62,7 +60,8 @@ export class DashboardService {
 
         }
 
-        if (Role.ADMIN.includes(role)) {
+        if (UserRole.ADMIN.includes(role)) {
+            // const shipments  = await this.prismaService.shipment.count();
 
             const activeShipments = await this.prismaService.shipment.count({
                 where: {
@@ -75,9 +74,6 @@ export class DashboardService {
             const compoletedShipments = await this.prismaService.shipment.count({
                 where: {
                     status: ShipmentStatus.DELIVERED,
-                    profile: {
-                        userId
-                    }
                 }
             });
 
@@ -98,7 +94,7 @@ export class DashboardService {
 
             if (!wallet) throw new HttpException("Failed to retrieve wallet balance", HttpStatus.INTERNAL_SERVER_ERROR);
 
-            res["shipments"] = shipments;
+            // res["shipments"] = shipments;
             res["activeShipments"] = activeShipments;
             res["completedShipments"] = compoletedShipments;
             res["delayedShipments"] = delayedShipments;

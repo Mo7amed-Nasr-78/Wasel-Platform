@@ -1,8 +1,7 @@
 import { Suspense, useEffect } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { Routes, Route } from "react-router-dom";
 import { useProps } from "./components/PropsProvider";
 import { privateHttpClient } from "./api/client/HttpClient";
-import { useNotification } from "./components/NotificationContext";
 // Auth Pages
 import Account from "./pages/auth/Account";
 import Signin from "./pages/auth/Signin";
@@ -21,7 +20,7 @@ import DashLayout from "./pages/dashboard/DashLayout";
 import DashHome from "./pages/dashboard/DashHome";
 import DashShipments from "./pages/dashboard/DashShipments";
 import DashShipmentOffers from "./pages/dashboard/DashShipmentOffers";
-import HasAccess from "./components/HasAccess";
+import Can from "./components/Can";
 import DashShipmentEdit from "./pages/dashboard/DashShipmentEdit";
 import DashOffers from "./pages/dashboard/DashOffers";
 // External Libraries
@@ -35,16 +34,14 @@ import DashTrucks from "./pages/dashboard/DashTrucks";
 import DashBalance from "./pages/dashboard/DashBalance";
 import DashUsers from "./pages/dashboard/DashUsers";
 import DashInvoices from "./pages/dashboard/DashInvoices";
+import DashNotifications from "./pages/dashboard/DashNotifications";
+import DashVerificationOrders from "./pages/dashboard/DashVerificationOrders";
+import DashTracking from "./pages/dashboard/DashTracking";
 import ProfileEdit from "./pages/ProfileEdit";
 import { useCurrentUser } from "./api/hooks/user/useCurrentUser";
 import ProtectedRoute from "./components/ProtectedRoute";
-
-const dashboardRoles = [
-	"admin",
-	"manufacturer",
-	"carrier_company",
-	"independent_carrier",
-] as const;
+// Socket connection
+import { socket } from "./socket/socket";
 
 const noAuthPages = new Set([
 	"/account",
@@ -91,11 +88,15 @@ const dashboardRoutes = [
 	{ path: "balance", element: <DashBalance /> },
 	{ path: "users", element: <DashUsers /> },
 	{ path: "invoices", element: <DashInvoices /> },
+	{ path: "verification-orders", element: <DashVerificationOrders /> },
+	{ path: "notifications", element: <DashNotifications /> },
+	{ path: "tracking", element: <DashTracking /> },
 ];
 
 function App() {
 	const { i18n } = useTranslation();
 	const { setIsLoading } = useProps();
+	const { user } = useProps();
 
 	// set signout into httpClient
 	const { mutate: signout } = useSignout();
@@ -113,14 +114,28 @@ function App() {
 
 	useEffect(() => {
 		i18n.changeLanguage("ar");
-		// setIsLoading(true);
-
 		const currentPath = window.location.pathname;
 		if (!noAuthPages.has(currentPath)) {
 			setIsLoading(true);
 			refresh();
 		}
 	}, []);
+
+	// Socket connection
+	useEffect(() => {
+		if (!user) return;
+
+		const token = privateHttpClient.accessToken;
+		socket.auth = {
+			token: token,
+		};
+
+		socket.connect();
+
+		return () => {
+			socket.disconnect();
+		};
+	}, [user]);
 
 	useEffect(() => {
 		if (isRefreshSuccess) {
@@ -147,9 +162,14 @@ function App() {
 				<Route
 					path="/dashboard"
 					element={
-						<HasAccess role={dashboardRoles}>
-							<DashLayout />
-						</HasAccess>
+						<ProtectedRoute>
+							<Can
+								permissions={["view:dashboard-stats", "view:shipments"]}
+								logical="or"
+							>
+								<DashLayout />
+							</Can>
+						</ProtectedRoute>
 					}
 				>
 					{dashboardRoutes.map(({ path, element }) => (

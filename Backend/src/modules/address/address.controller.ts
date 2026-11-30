@@ -11,18 +11,19 @@ import {
 } from '@nestjs/common';
 import { AddressService } from './address.service';
 import { CreateAddressDTO } from './dto/create-address.dto';
-import { AuthGuard } from '@/common/guards/jwtAuthGuard';
+import { AuthGuard } from '@/common/guards/jwtAuth.guard';
 import { UpdateAddressDTO } from './dto/update-address.dto';
-import { RolesGuard } from '@/common/guards/rolesGuard';
-import { Roles } from '@/common/decorators/roles.decorator';
+import { UserRoleGuard } from '@/common/guards/user-role.guard';
+import { UserRoles, CompanyTypes } from '@/common/decorators/roles.decorator';
+import { CompanyTypeGuard } from '@/common/guards/company-type.guard';
 
 @Controller('address')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, UserRoleGuard)
 export class AddressController {
   constructor(private readonly addressService: AddressService) {}
 
   @Get()
-  @Roles(['ADMIN'])
+  @UserRoles(['ADMIN'])
   getAddresses() {
     return this.addressService.getAddresses();
   }
@@ -33,11 +34,11 @@ export class AddressController {
   }
 
   @Post()
-  @Roles(['ADMIN', 'MANUFACTURER'])
-  @UseGuards(AuthGuard, RolesGuard)
+  @UserRoles(['ADMIN'])
+  @CompanyTypes(["TRANSPORTATION"])
+  @UseGuards(AuthGuard, UserRoleGuard, CompanyTypeGuard)
   newAddress(@Body() body: CreateAddressDTO, @Request() req) {
-    const profileId = req.user.profileID;
-    return this.addressService.newAddress(profileId, body);
+    return this.addressService.newAddress(req.user.sub, body);
   }
 
   @Patch(':id')

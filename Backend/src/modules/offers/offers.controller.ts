@@ -7,45 +7,40 @@ import {
   Body,
   UseGuards,
   Request,
-  HttpException,
   HttpStatus,
-  Patch,
-  Put,
 } from '@nestjs/common';
 import { OffersService } from './offers.service';
-import { AuthGuard } from '@/common/guards/jwtAuthGuard';
+import { AuthGuard } from '@/common/guards/jwtAuth.guard';
 import { CreateOfferDTO } from './dto/create-offer.dto';
-import { RolesGuard } from '@/common/guards/rolesGuard';
-import { Roles } from '@/common/decorators/roles.decorator';
+import { RequirePermissionGuard } from '../permissions/require-permission.guard';
+import { RequirePermission } from '../permissions/require-permission.decorator';
+import { Permission } from '../permissions/permissions.constants';
 
 @Controller('offers')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RequirePermissionGuard)
 export class OffersController {
   constructor(private readonly offersService: OffersService) {}
 
-  @Get("recent")
-  @Roles(['MANUFACTURER', 'ADMIN', 'CARRIER_COMPANY'])
+  @Get('recent')
+  @RequirePermission(Permission.VIEW_RECENT_OFFERS)
   getRecentOffers(@Request() req) {
     return this.offersService.getRecentOffers(req);
   }
 
   @Get()
-  @Roles(['MANUFACTURER', 'ADMIN'])
+  @RequirePermission(Permission.VIEW_OFFERS)
   getOffers() {
     return this.offersService.getOffers();
   }
 
   @Get(':id')
-  @Roles(['MANUFACTURER', 'CARRIER_COMPANY', 'INDEPENDENT_CARRIER', 'ADMIN'])
+  @RequirePermission(Permission.VIEW_DETAILED_OFFERS)
   getOffer(@Param('id') offerId: string, @Request() req) {
-    const profileId = req.user.profileID;
-    return this.offersService.getOffer(profileId, offerId);
+    return this.offersService.getOffer(req.user.sub, offerId);
   }
 
-
   @Post(':shipmentId')
-  @Roles(['ADMIN', 'CARRIER_COMPANY', "INDEPENDENT_CARRIER"])
-  @UseGuards(AuthGuard)
+  @RequirePermission(Permission.CREATE_OFFERS)
   createOffer(
     @Param('shipmentId') shipmentId: string,
     @Body() body: CreateOfferDTO,
@@ -56,23 +51,19 @@ export class OffersController {
   }
 
   @Post(':offerId/accept')
-  @Roles(['MANUFACTURER'])
-  acceptOffer(
-    @Param('offerId') offerId: string,
-  ) {
+  @RequirePermission(Permission.ACCEPT_OFFERS)
+  acceptOffer(@Param('offerId') offerId: string) {
     return this.offersService.acceptOffer(offerId);
   }
 
   @Post(':offerId/reject')
-  @Roles(['MANUFACTURER'])
-  rejectOffer(
-    @Param('offerId') offerId: string,
-  ) {
+  @RequirePermission(Permission.REJECT_OFFERS)
+  rejectOffer(@Param('offerId') offerId: string) {
     return this.offersService.rejectOffer(offerId);
   }
 
   @Delete(':offerId')
-  @Roles(['CARRIER_COMPANY', 'INDEPENDENT_CARRIER', 'ADMIN'])
+  @RequirePermission(Permission.DELETE_OFFERS)
   deleteOffer(@Param('offerId') offerId: string, @Request() req) {
     const userId = req.user.sub as string;
     return this.offersService.deleteOffer(userId, offerId);

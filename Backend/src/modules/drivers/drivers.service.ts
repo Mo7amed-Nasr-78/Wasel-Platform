@@ -1,9 +1,10 @@
 import { PrismaService } from '@/database/prisma/prisma.service';
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import {
+  CompanyType,
   Driver,
   DriverStatus,
-  Role,
+  UserRole,
   Vacations,
   VerificationStatus,
 } from '@prisma/client';
@@ -63,18 +64,12 @@ export class DriversService {
       | {};
   }> {
     const { status, verificationStatus } = req.query;
-    const { sub: userId, role } = req.user;
-
-    // if (status && DriverStatus[status.toUpperCase()])
-    //   throw new HttpException("Invalid driver status", HttpStatus.BAD_REQUEST);
-
-    // if (verificationStatus && VerificationStatus[verificationStatus.toUpperCase()])
-    //   throw new HttpException("Invalid verification status", HttpStatus.BAD_REQUEST);
+    const { sub: userId, role, companyType } = req.user;
 
     let res = [];
     let meta = {};
 
-    if (Role.CARRIER_COMPANY.includes(role)) {
+    if (CompanyType.TRANSPORTATION.includes(companyType) && UserRole.COMPANY_OWNER.includes(role)) {
       const drivers = await this.prisma.driver.findMany({
         where: {
           ...(status ? { status: status.toUpperCase() as DriverStatus } : {}),
@@ -84,7 +79,7 @@ export class DriversService {
                   verificationStatus.toUpperCase() as VerificationStatus,
               }
             : {}),
-          profile: {
+          company: {
             userId,
           },
         },
@@ -104,7 +99,7 @@ export class DriversService {
       const pending = await this.prisma.driver.count({
         where: {
           status: DriverStatus.PENDING,
-          profile: {
+          company: {
             userId,
           },
         },
@@ -120,7 +115,7 @@ export class DriversService {
       const available = await this.prisma.driver.count({
         where: {
           status: DriverStatus.AVAILABLE,
-          profile: {
+          company: {
             userId,
           },
         },
@@ -129,7 +124,7 @@ export class DriversService {
       const inWork = await this.prisma.driver.count({
         where: {
           status: DriverStatus.IN_WORK,
-          profile: {
+          company: {
             userId,
           },
         },
@@ -138,7 +133,7 @@ export class DriversService {
       const inRest = await this.prisma.driver.count({
         where: {
           status: DriverStatus.IN_REST,
-          profile: {
+          company: {
             userId,
           },
         },
@@ -156,7 +151,7 @@ export class DriversService {
       meta['inRest'] = inRest;
     }
 
-    if (Role.ADMIN.includes(role)) {
+    if (UserRole.ADMIN.includes(role)) {
       const drivers = await this.prisma.driver.findMany({
         where: {
           ...(status ? { status: DriverStatus[status.toUpperCase()] } : {}),
@@ -311,7 +306,7 @@ export class DriversService {
         license_back: license_back_url,
         national_id_card_front: national_id_card_front_url,
         national_id_card_back: national_id_card_back_url,
-        profile: {
+        company: {
           connect: {
             userId: sub,
           },
@@ -338,7 +333,7 @@ export class DriversService {
     const driver = await this.prisma.driver.findUnique({
       where: {
         id: driverId,
-        profile: {
+        company: {
           userId: sub,
         },
       },
@@ -387,7 +382,7 @@ export class DriversService {
     const driver = await this.prisma.driver.findUnique({
       where: {
         id: driverId,
-        profile: {
+        company: {
           userId: sub,
         },
       },

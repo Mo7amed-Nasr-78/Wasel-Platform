@@ -80,9 +80,4 @@ export const shipmentFilters: FilterConfig[] = [
 		key: "twoDrivers",
 		type: "switch",
 	},
-	{
-		name: "العروض",
-		key: "offerCount",
-		type: "number",
-	},
 ];

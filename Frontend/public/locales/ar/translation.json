@@ -43,5 +43,8 @@
 	"Driver is not available": "السواق غير متوفر",
 	"Truck verified successfully": "تم توثيق الشاحنة بنجاح",
 	"You need to verify your account first": "تحتاج لتوثيق حسابك أولاً",
-	"Invalid shipment's date": "تاريخ غير صالح"
+	"Account verification required": "توثيق الحساب مطلوب",
+	"You can't post shipments until your account is verified.": "لا يمكنك نشر الشحنات حتى يتم توثيق حسابك.",
+	"Invalid shipment's date": "تاريخ غير صالح",
+	"Driver is not available": "السائق غير متاح"
 }

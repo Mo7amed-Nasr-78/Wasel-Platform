@@ -4,24 +4,32 @@ export function buildUserFilter(query: UserQueryParams): UserFilterResult {
   const { search, role, isActive, verify, companyName, page, limit, sortBy, sortOrder } = query;
 
   const profileWhere: Record<string, any> = {
-    ...(search
-      ? {
-          OR: [
-            { username: { contains: search } },
-            { first_name: { contains: search } },
-            { last_name: { contains: search } },
-            { company_name: { contains: search } },
-            { phone: { contains: search } },
-          ],
-        }
-      : {}),
     ...(role ? { role } : {}),
     ...(typeof isActive === 'boolean' ? { isActive } : {}),
     ...(typeof verify === 'boolean' ? { verify } : {}),
-    ...(companyName ? { company_name: { contains: companyName } } : {}),
   };
 
-  const where = Object.keys(profileWhere).length ? { profile: profileWhere } : {};
+  const where: Record<string, any> = {};
+
+  if (Object.keys(profileWhere).length) {
+    where.profile = { is: profileWhere };
+  }
+
+  if (search) {
+    where.OR = [
+      { profile: { is: { username: { contains: search } } } },
+      { profile: { is: { first_name: { contains: search } } } },
+      { profile: { is: { last_name: { contains: search } } } },
+      { profile: { is: { phone: { contains: search } } } },
+      { company: { is: { companyName: { contains: search } } } },
+    ];
+  }
+
+  if (companyName) {
+    where.company = {
+      is: { companyName: { contains: companyName } },
+    };
+  }
 
   const skip = page && limit ? (Number(page) - 1) * Number(limit) : undefined;
   const take = limit ? Number(limit) : undefined;

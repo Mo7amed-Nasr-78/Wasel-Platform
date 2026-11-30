@@ -23,7 +23,7 @@ export class AuthController {
       secure: true,
       httpOnly: true,
       sameSite: 'none',
-      path: '/auth/refresh',
+      path: '/auth',
     });
 
     res.json({
@@ -34,12 +34,14 @@ export class AuthController {
   }
 
   @Post('signout') 
-  signout(@Res() res: Response) {
+  async signout(@Req() req: Request, @Res() res: Response) {
+    await this.authService.signout(req.cookies?.refreshToken);
+
     res.clearCookie("refreshToken", {
       secure: true,
       httpOnly: true,
       sameSite: 'none',
-      path: '/auth/refresh'
+      path: '/auth'
     });
 
     res.json({

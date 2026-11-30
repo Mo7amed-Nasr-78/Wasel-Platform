@@ -1,17 +1,37 @@
 import { Injectable, HttpException, HttpStatus } from '@nestjs/common';
 import { PrismaService } from '@/database/prisma/prisma.service';
-import { Offer, OfferStatus, Role } from '@prisma/client';
+import { CompanyType, Offer, OfferStatus, UserRole } from '@prisma/client';
 import { CreateOfferDTO } from './dto/create-offer.dto';
+import { NotificationsService } from '@/jobs/notifications/notifications.service';
+
+function addCompanyName<
+  T extends {
+    id: string;
+    companyName: string | null;
+    user: { profile: object | null };
+  },
+>(company: T) {
+  return {
+    ...(company.user.profile ?? {}),
+    companyId: company.id,
+    company_name: company.companyName,
+  };
+}
 
 @Injectable()
 export class OffersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationService: NotificationsService
+  ) { }
 
-  async getOffer(profileId: string, offerId: string): Promise<Offer> {
+  async getOffer(userId: string, offerId: string): Promise<Offer> {
     const offer = await this.prisma.offer.findUnique({
       where: {
         id: offerId,
-        profileId,
+        company: {
+          userId,
+        },
       },
     });
 
@@ -23,12 +43,11 @@ export class OffersService {
   }
 
   async getRecentOffers(req) {
-    const userId = req.user.sub as string;
-    const role = req.user.role as string;
+    const { sub: userId , role, companyType } = req.user;
 
     let recentOffers = []
 
-    if (role === Role.ADMIN) {
+    if (role === UserRole.ADMIN) {
       const recentTenOffers = await this.prisma.offer.findMany({
         where: {
           status: "PENDING"
@@ -40,14 +59,23 @@ export class OffersService {
           status: true,
           createdAt: true,
           updatedAt: true,
-          profile: {
+          companyId: true,
+          company: {
             select: {
               id: true,
-              first_name: true,
-              last_name: true,
-              picture: true,
-              username: true,
-              company_name: true,
+              companyName: true,
+              user: {
+                select: {
+                  profile: {
+                    select: {
+                      username: true,
+                      first_name: true,
+                      last_name: true,
+                      picture: true,
+                    },
+                  },
+                },
+              },
             }
           },
           shipment: {
@@ -58,14 +86,22 @@ export class OffersService {
               ETA: true,
               id: true,
               shipmentId: true,
-              profile: {
+              company: {
                 select: {
                   id: true,
-                  first_name: true,
-                  last_name: true,
-                  picture: true,
-                  username: true,
-                  company_name: true,
+                  companyName: true,
+                  user: {
+                    select: {
+                      profile: {
+                        select: {
+                          username: true,
+                          first_name: true,
+                          last_name: true,
+                          picture: true,
+                        },
+                      },
+                    },
+                  },
                 }
               },
             }
@@ -80,14 +116,14 @@ export class OffersService {
       recentOffers = recentTenOffers;
     }
 
-    if (role === Role.MANUFACTURER) {
+    if (companyType === CompanyType.MANUFACTURER) {
       const recentTenOffers = await this.prisma.offer.findMany({
         where: { 
           status: {
             in: ["PENDING"]
           },
           shipment: {
-            profile: {
+            company: {
               userId
             }
           }
@@ -99,14 +135,23 @@ export class OffersService {
           status: true,
           createdAt: true,
           updatedAt: true,
-          profile: {
+          companyId: true,
+          company: {
             select: {
               id: true,
-              first_name: true,
-              last_name: true,
-              picture: true,
-              username: true,
-              company_name: true,
+              companyName: true,
+              user: {
+                select: {
+                  profile: {
+                    select: {
+                      username: true,
+                      first_name: true,
+                      last_name: true,
+                      picture: true,
+                    },
+                  },
+                },
+              },
             }
           },
           shipment: {
@@ -117,14 +162,22 @@ export class OffersService {
               ETA: true,
               id: true,
               shipmentId: true,
-              profile: {
+              company: {
                 select: {
                   id: true,
-                  first_name: true,
-                  last_name: true,
-                  picture: true,
-                  username: true,
-                  company_name: true,
+                  companyName: true,
+                  user: {
+                    select: {
+                      profile: {
+                        select: {
+                          username: true,
+                          first_name: true,
+                          last_name: true,
+                          picture: true,
+                        },
+                      },
+                    },
+                  },
                 }
               },
             }
@@ -139,10 +192,10 @@ export class OffersService {
       recentOffers = recentTenOffers;
     }
 
-    if (role === Role.CARRIER_COMPANY) {
+    if (companyType === CompanyType.TRANSPORTATION) {
       const recentTenOffers = await this.prisma.offer.findMany({
         where: {
-          profile: {
+          company: {
             userId
           }
         },
@@ -153,14 +206,23 @@ export class OffersService {
           status: true,
           createdAt: true,
           updatedAt: true,
-          profile: {
+          companyId: true,
+          company: {
             select: {
               id: true,
-              first_name: true,
-              last_name: true,
-              picture: true,
-              username: true,
-              company_name: true,
+              companyName: true,
+              user: {
+                select: {
+                  profile: {
+                    select: {
+                      username: true,
+                      first_name: true,
+                      last_name: true,
+                      picture: true,
+                    },
+                  },
+                },
+              },
             }
           },
           shipment: {
@@ -171,14 +233,22 @@ export class OffersService {
               ETA: true,
               id: true,
               shipmentId: true,
-              profile: {
+              company: {
                 select: {
                   id: true,
-                  first_name: true,
-                  last_name: true,
-                  picture: true,
-                  username: true,
-                  company_name: true,
+                  companyName: true,
+                  user: {
+                    select: {
+                      profile: {
+                        select: {
+                          username: true,
+                          first_name: true,
+                          last_name: true,
+                          picture: true,
+                        },
+                      },
+                    },
+                  },
                 }
               },
             }
@@ -197,20 +267,36 @@ export class OffersService {
       throw new HttpException("No offers found", HttpStatus.NO_CONTENT);
     }
 
-    return recentOffers;
+    return recentOffers.map((offer) => ({
+      ...offer,
+      profile: addCompanyName(offer.company),
+      shipment: {
+        ...offer.shipment,
+        profile: addCompanyName(offer.shipment.company),
+      },
+    }));
   }
 
-  async getOffers(): Promise<Offer[]> {
+  async getOffers() {
     const offers = await this.prisma.offer.findMany({
       include: {
-        profile: {
+        company: {
           select: {
-            username: true,
-            first_name: true,
-            last_name: true,
-            picture: true,
-            verify: true
-          }
+            id: true,
+            companyName: true,
+            user: {
+              select: {
+                profile: {
+                  select: {
+                    username: true,
+                    first_name: true,
+                    last_name: true,
+                    picture: true,
+                  },
+                },
+              },
+            },
+          },
         },
         shipment: true
       }
@@ -220,7 +306,10 @@ export class OffersService {
       throw new HttpException('Offers not found', HttpStatus.NOT_FOUND);
     }
 
-    return offers;
+    return offers.map((offer) => ({
+      ...offer,
+      profile: addCompanyName(offer.company),
+    }));
   }
 
   async createOffer(
@@ -243,17 +332,21 @@ export class OffersService {
     if (!shipment)
       throw new HttpException("Invalid shipment id", HttpStatus.BAD_REQUEST);
 
-    const userProfile = await this.prisma.profile.findUnique({
+    const company = await this.prisma.company.findUnique({
       where: {
         userId
       },
     })
 
+    if (!company) {
+      throw new HttpException('Company not found', HttpStatus.NOT_FOUND);
+    }
+
     const existingOffer = await this.prisma.offer.findFirst({
       where: {
         shipmentId,
         status: "PENDING",
-        profile: {
+        company: {
           userId
         }
       }
@@ -267,7 +360,7 @@ export class OffersService {
         price,
         proposal,
         shipmentId,
-        profileId: userProfile.id,
+        companyId: company.id,
       }
     });
 
@@ -287,8 +380,6 @@ export class OffersService {
         price: true
       }
     });
-
-    console.log(bestPrice);
 
     const updateShipment = await this.prisma.shipment.update({
       where: {
@@ -312,22 +403,30 @@ export class OffersService {
 
   async acceptOffer(offerId: string): Promise<Offer> | null {
 
-    const acceptedOffer = await this.prisma.offer.update({
+    const acceptOffer = await this.prisma.offer.update({
       where: {
         id: offerId,
         status: "PENDING"
       },
       data: {
         status: "ACCEPTED"
+      },
+      include: {
+        company: {
+          select: {
+            id: true,
+            userId: true,
+          }
+        }
       }
     });
 
-    if (!acceptedOffer)
+    if (!acceptOffer)
       throw new HttpException("Failed to accept offer", HttpStatus.INTERNAL_SERVER_ERROR);
     
-    const rejectedOffers = await this.prisma.offer.updateMany({
+    const rejectOtherOffers = await this.prisma.offer.updateMany({
       where: {
-        shipmentId: acceptedOffer.shipmentId,
+        shipmentId: acceptOffer.shipmentId,
         status: "PENDING"
       }, 
       data: {
@@ -335,12 +434,12 @@ export class OffersService {
       }
     })
 
-    if (!rejectedOffers)
+    if (!rejectOtherOffers)
       throw new HttpException("Failed to reject offers", HttpStatus.INTERNAL_SERVER_ERROR);
     
     const updateShipment = await this.prisma.shipment.update({
       where: {
-        id: acceptedOffer.shipmentId
+        id: acceptOffer.shipmentId
       },
       data: {
         status: "IN_PROGRESS",
@@ -351,7 +450,18 @@ export class OffersService {
     if (!updateShipment)
       throw new HttpException("Failed to update shipment", HttpStatus.INTERNAL_SERVER_ERROR);
 
-    return acceptedOffer;
+    // notify offer owner
+    await this.notificationService.sendNotificationToUser(
+      acceptOffer.company.userId,
+      {
+        title: "Offer Accepted",
+        message: "Your offer has been accepted.",
+        type: "OFFER_ACCEPTED",
+        shipmentId: acceptOffer.shipmentId,
+      }
+    )
+
+    return acceptOffer;
   }
 
   async rejectOffer(offerId: string): Promise<Offer> {
@@ -427,7 +537,7 @@ export class OffersService {
         //   { status: "PENDING" },
         //   { status: "REJECTED" }
         // ],
-        profile: {
+        company: {
           userId
         }
       },
@@ -444,7 +554,7 @@ export class OffersService {
         // OR: [
         //   { status: "REJECTED" }
         // ],
-        profile: {
+        company: {
           userId
         }
       },

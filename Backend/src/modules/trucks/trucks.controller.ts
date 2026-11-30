@@ -8,42 +8,50 @@ import {
   UploadedFiles,
   UseGuards,
   UseInterceptors,
-  FileTypeValidator,
-  MaxFileSizeValidator,
-  ParseFilePipe,
   Delete,
   Put,
 } from '@nestjs/common';
 import { TrucksService } from './trucks.service';
-import { AuthGuard } from '@/common/guards/jwtAuthGuard';
+import { AuthGuard } from '@/common/guards/jwtAuth.guard';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { AddTruckDto } from './dto/addTruckDto';
 import { UpdateTruckDto } from './dto/updateTruckDto';
 import { TruckAttachments } from '@/shared/interfaces/interfaces';
-import { Roles } from '@/common/decorators/roles.decorator';
-import { Role } from '@prisma/client';
-import { RolesGuard } from '@/common/guards/rolesGuard';
+import { AddTruckCommentDto } from './dto/addTruckCommentDto';
+import { RequirePermissionGuard } from '../permissions/require-permission.guard';
+import { RequirePermission } from '../permissions/require-permission.decorator';
+import { Permission } from '../permissions/permissions.constants';
 
 @Controller('trucks')
+@UseGuards(AuthGuard, RequirePermissionGuard)
 export class TrucksController {
   constructor(private readonly trucksService: TrucksService) {}
 
   @Get()
-  @UseGuards(AuthGuard)
+  @RequirePermission(Permission.VIEW_TRUCKS)
   getTrucks(@Req() req) {
     const { sub, role } = req.user;
     return this.trucksService.getTrucks(sub, role);
   }
 
   @Get(':truckId')
-  @UseGuards(AuthGuard)
+  @RequirePermission(Permission.VIEW_DETAILED_TRUCKS)
   getTruck(@Req() req, @Param('truckId') truckId: string) {
     const { sub } = req.user;
     return this.trucksService.getTrucks(sub, truckId);
   }
 
+  @Post(':truckId/comment')
+  @RequirePermission(Permission.COMMENT_ON_TRUCKS)
+  commentTruck(
+    @Param('truckId') truckId: string,
+    @Body() data: AddTruckCommentDto,
+  ) {
+    return this.trucksService.commentTruck(truckId, data.comment);
+  }
+
   @Post('add')
-  @UseGuards(AuthGuard)
+  @RequirePermission(Permission.CREATE_TRUCKS)
   @UseInterceptors(
     FileFieldsInterceptor(
       [
@@ -69,14 +77,14 @@ export class TrucksController {
   }
 
   @Delete(':truckId')
-  @UseGuards(AuthGuard)
+  @RequirePermission(Permission.DELETE_TRUCKS)
   deleteTruck(@Param('truckId') truckId: string, @Req() req) {
     const user = req.user;
     return this.trucksService.deleteTruck(user, truckId);
   }
 
   @Put(':truckId')
-  @UseGuards(AuthGuard)
+  @RequirePermission(Permission.UPDATE_TRUCKS)
   @UseInterceptors(
     FileFieldsInterceptor(
       [
@@ -108,9 +116,8 @@ export class TrucksController {
   }
 
   @Post(':id/verify')
-  @Roles([Role.ADMIN])
-  @UseGuards(AuthGuard, RolesGuard)
-  verifyTruck(@Param("id") truckId: string) {
+  @RequirePermission(Permission.VERIFY_TRUCKS)
+  verifyTruck(@Param('id') truckId: string) {
     console.log(truckId);
     return this.trucksService.verifyTruck(truckId);
   }

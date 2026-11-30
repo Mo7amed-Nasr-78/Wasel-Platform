@@ -21,7 +21,6 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:migrate:reset": "prisma migrate reset --force",
-    "prisma:seed": "ts-node prisma/seed.ts",
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
@@ -34,6 +33,7 @@
     "@nestjs/mapped-types": "*",
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/platform-socket.io": "^11.1.19",
+    "@nestjs/swagger": "^11.4.8",
     "@nestjs/websockets": "^11.1.19",
     "@prisma/adapter-mariadb": "^7.0.0",
     "@prisma/client": "^6.19.0",
@@ -101,8 +101,5 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
-  },
-  "prisma": {
-    "seed": "ts-node prisma/seed.ts"
   }
 }

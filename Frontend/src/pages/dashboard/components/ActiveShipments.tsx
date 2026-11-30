@@ -33,6 +33,7 @@ import { Link } from "react-router-dom";
 import { useDrivers } from "@/api/hooks/drivers/useDrivers";
 import { useTrucks } from "@/api/hooks/trucks/useTrucks";
 import ConfirmationDialog from "@/pages/dashboard/components/ConfirmationDialog";
+import Can from "@/components/Can";
 
 const getStatusBadgeColor = (
 	status:
@@ -115,9 +116,14 @@ function DeliverButton({ shipmentId }: { shipmentId: string | undefined }) {
 
 function ActiveShipments() {
 	const { user } = useProps();
+	const permissions = user?.permissions ?? [];
+	const canLoadDriverAndTruckData =
+		permissions.includes("view:drivers") &&
+		permissions.includes("view:trucks");
+
 	const { data } = useUserShipments();
-	const { data: driversData } = useDrivers();
-	const { data: trucksData } = useTrucks();
+	const { data: driversData } = useDrivers(canLoadDriverAndTruckData);
+	const { data: trucksData } = useTrucks(canLoadDriverAndTruckData);
 	const shipments: Shipment[] | [] = data?.data || [];
 	const [selectedDriverId, setSelectedDriverId] = useState<string>("");
 	const [selectedTruckId, setSelectedTruckId] = useState<string>("");
@@ -127,18 +133,23 @@ function ActiveShipments() {
 	const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
 
 	const drivers = useMemo(
-		() => (driversData?.data.drivers || []) as Driver[],
-		[driversData],
+		() =>
+			canLoadDriverAndTruckData
+				? ((driversData?.data.drivers || []) as Driver[])
+				: [],
+		[canLoadDriverAndTruckData, driversData],
 	);
 	const trucks = useMemo(
-		() => (trucksData?.data || []) as Truck[],
-		[trucksData],
+		() =>
+			canLoadDriverAndTruckData
+				? ((trucksData?.data || []) as Truck[])
+				: [],
+		[canLoadDriverAndTruckData, trucksData],
 	);
 
-	const isIndependentCarrier = user?.role === "INDEPENDENT_CARRIER";
-	const isCarrierCompany = user?.role === "CARRIER_COMPANY";
-	const isManufacturer = user?.role === "MANUFACTURER";
-	const canAssignShipment = isCarrierCompany;
+	const isTransportation = user?.companyType === "TRANSPORTATION";
+	const isManufacturer = user?.companyType === "MANUFACTURER";
+	const canAssignShipment = isTransportation;
 	const { mutate: assignShipment, isPending } =
 		useAssignShipment(activeShipmentId);
 
@@ -218,8 +229,8 @@ function ActiveShipments() {
 										أفضل سعر
 									</TableHead>
 								)}
-								{(isIndependentCarrier ||
-									isCarrierCompany) && (
+								{(isTransportation ||
+									isTransportation) && (
 									<TableHead className="font-main font-bold text-(--primary-text) text-right">
 										سعرك
 									</TableHead>
@@ -298,8 +309,7 @@ function ActiveShipments() {
 													0}
 											</TableCell>
 										)}
-										{(isIndependentCarrier ||
-											isCarrierCompany) && (
+										{isTransportation && (
 											<TableCell className="text-right font-main font-bold text-(--primary-color)">
 												{shipment
 													.acceptedOffer
@@ -313,7 +323,7 @@ function ActiveShipments() {
 										</TableCell>
 										<TableCell className="text-right">
 											<div className="flex items-center justify-start gap-2">
-												{isCarrierCompany &&
+												{isTransportation &&
 													shipment.status ===
 														"IN_TRANSIT" && (
 														<DeliverButton
@@ -378,144 +388,146 @@ function ActiveShipments() {
 				</Link>
 			</div>
 
-			<Dialog
-				open={isAssignDialogOpen}
-				onOpenChange={(open) =>
-					open
-						? setIsAssignDialogOpen(true)
-						: closeAssignDialog()
-				}
-			>
-				<DialogContent className="sm:max-w-md text-right">
-					<DialogHeader>
-						<DialogTitle>تعيين شحنة</DialogTitle>
-						<DialogDescription>
-							اختر سائقًا وشاحنة من حسابك الحالي
-							لتعيين هذه الشحنة.
-						</DialogDescription>
-					</DialogHeader>
+			<Can permissions={["view:drivers", "view:trucks"]}>
+				<Dialog
+					open={isAssignDialogOpen}
+					onOpenChange={(open) =>
+						open
+							? setIsAssignDialogOpen(true)
+							: closeAssignDialog()
+					}
+				>
+					<DialogContent className="sm:max-w-md text-right">
+						<DialogHeader>
+							<DialogTitle>تعيين شحنة</DialogTitle>
+							<DialogDescription>
+								اختر سائقًا وشاحنة من حسابك الحالي
+								لتعيين هذه الشحنة.
+							</DialogDescription>
+						</DialogHeader>
 
-					<div className="space-y-4 py-2">
-						<div className="flex flex-col space-y-1">
-							<label className="font-main font-medium text-base text-(--primary-text)">
-								السائق
-							</label>
-							<Select
-								value={selectedDriverId}
-								onValueChange={
-									setSelectedDriverId
-								}
-							>
-								<SelectTrigger
-									className="w-full font-main font-medium text-sm text-(--primary-text) border border-(--tertiary-color) rounded-10"
-									size="lg"
+						<div className="space-y-4 py-2">
+							<div className="flex flex-col space-y-1">
+								<label className="font-main font-medium text-base text-(--primary-text)">
+									السائق
+								</label>
+								<Select
+									value={selectedDriverId}
+									onValueChange={
+										setSelectedDriverId
+									}
 								>
-									<SelectValue placeholder="اختر سائقًا" />
-								</SelectTrigger>
-								<SelectContent position="popper">
-									{drivers.length > 0 ? (
-										drivers.map(
-											(driver) => (
-												<SelectItem
-													key={
-														driver.id
-													}
-													value={
-														driver.id
-													}
-												>
-													{
-														driver.first_name
-													}{" "}
-													{
-														driver.last_name
-													}
-												</SelectItem>
-											),
-										)
-									) : (
-										<p className="px-2 py-1 text-sm text-(--tertiary-color)">
-											لا توجد سائقين
-											متاحين
-										</p>
-									)}
-								</SelectContent>
-							</Select>
+									<SelectTrigger
+										className="w-full font-main font-medium text-sm text-(--primary-text) border border-(--tertiary-color) rounded-10"
+										size="lg"
+									>
+										<SelectValue placeholder="اختر سائقًا" />
+									</SelectTrigger>
+									<SelectContent position="popper">
+										{drivers.length > 0 ? (
+											drivers.map(
+												(driver) => (
+													<SelectItem
+														key={
+															driver.id
+														}
+														value={
+															driver.id
+														}
+													>
+														{
+															driver.first_name
+														}{" "}
+														{
+															driver.last_name
+														}
+													</SelectItem>
+												),
+											)
+										) : (
+											<p className="px-2 py-1 text-sm text-(--tertiary-color)">
+												لا توجد سائقين
+												متاحين
+											</p>
+										)}
+									</SelectContent>
+								</Select>
+							</div>
+
+							<div className="flex flex-col space-y-1">
+								<label className="text-base font-main font-medium text-(--primary-text)">
+									الشاحنة
+								</label>
+								<Select
+									value={selectedTruckId}
+									onValueChange={
+										setSelectedTruckId
+									}
+								>
+									<SelectTrigger
+										className="w-full font-main font-medium text-sm text-(--primary-text) border border-(--tertiary-color) rounded-10"
+										size="lg"
+									>
+										<SelectValue placeholder="اختر شاحنة" />
+									</SelectTrigger>
+									<SelectContent position="popper">
+										{trucks.length > 0 ? (
+											trucks.map(
+												(truck) => (
+													<SelectItem
+														key={
+															truck.id
+														}
+														value={
+															truck.id
+														}
+													>
+														{
+															truck.truck_num
+														}{" "}
+														-{" "}
+														{
+															truck.truck_type
+														}
+													</SelectItem>
+												),
+											)
+										) : (
+											<p className="px-2 py-1 text-sm text-(--tertiary-color)">
+												لا توجد شاحنات
+												متاحة
+											</p>
+										)}
+									</SelectContent>
+								</Select>
+							</div>
 						</div>
 
-						<div className="flex flex-col space-y-1">
-							<label className="text-base font-main font-medium text-(--primary-text)">
-								الشاحنة
-							</label>
-							<Select
-								value={selectedTruckId}
-								onValueChange={
-									setSelectedTruckId
-								}
+						<DialogFooter>
+							<Button
+								size="lg"
+								variant="outline"
+								onClick={closeAssignDialog}
 							>
-								<SelectTrigger
-									className="w-full font-main font-medium text-sm text-(--primary-text) border border-(--tertiary-color) rounded-10"
-									size="lg"
-								>
-									<SelectValue placeholder="اختر شاحنة" />
-								</SelectTrigger>
-								<SelectContent position="popper">
-									{trucks.length > 0 ? (
-										trucks.map(
-											(truck) => (
-												<SelectItem
-													key={
-														truck.id
-													}
-													value={
-														truck.id
-													}
-												>
-													{
-														truck.truck_num
-													}{" "}
-													-{" "}
-													{
-														truck.truck_type
-													}
-												</SelectItem>
-											),
-										)
-									) : (
-										<p className="px-2 py-1 text-sm text-(--tertiary-color)">
-											لا توجد شاحنات
-											متاحة
-										</p>
-									)}
-								</SelectContent>
-							</Select>
-						</div>
-					</div>
-
-					<DialogFooter>
-						<Button
-							size="lg"
-							variant="outline"
-							onClick={closeAssignDialog}
-						>
-							إلغاء
-						</Button>
-						<Button
-							onClick={handleAssign}
-							disabled={
-								!selectedDriverId ||
-								!selectedTruckId ||
-								isPending
-							}
-							size="lg"
-						>
-							{isPending
-								? "جارِ التعيين..."
-								: "تعيين"}
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
+								إلغاء
+							</Button>
+							<Button
+								onClick={handleAssign}
+								disabled={
+									!selectedDriverId ||
+									!selectedTruckId ||
+									isPending
+								}
+								size="lg"
+							>
+								{isPending
+									? "جارِ التعيين..."
+									: "تعيين"}
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
+			</Can>
 		</div>
 	);
 }

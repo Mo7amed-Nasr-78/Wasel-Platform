@@ -9,11 +9,13 @@ import {
 	PiTrash,
 	PiFilePdf,
 	PiFileDoc,
+	PiWarningCircle,
 } from "react-icons/pi";
 import type { Shipment } from "@/shared/interfaces/Interfaces";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import Main from "@/components/Main";
+import { useProps } from "@/components/PropsProvider";
 import {
 	Select,
 	SelectContent,
@@ -73,6 +75,8 @@ function NewShipment() {
 	};
 
 	const { t } = useTranslation();
+	const { user } = useProps();
+	const isVerified = user?.companyVerificationStatus === "VERIFIED";
 	const spansRef = useRef<HTMLSpanElement[]>([]);
 	const shipmentImgsInputRef = useRef<HTMLInputElement | null>(null);
 	const shipmentDocsInputRef = useRef<HTMLInputElement | null>(null);
@@ -212,7 +216,7 @@ function NewShipment() {
 
 				// setNewShipment({ ...newShipment, ETA: eta, distance: distance })
 				return {
-					distance: `${distanceKm} km`,
+					distance: `${distanceKm}`,
 					eta: eta,
 				};
 			}
@@ -227,6 +231,13 @@ function NewShipment() {
 		e: FormEvent<HTMLFormElement | HTMLInputElement>,
 	) => {
 		e.preventDefault();
+
+		if (!isVerified) {
+			toast.error(
+				t("You can't post shipments until your account is verified."),
+			);
+			return;
+		}
 
 		if (shipmentImgs.length < 3) {
 			toast.error(t("لا يمكنك رفع أقل من 3 صور"));
@@ -326,6 +337,27 @@ function NewShipment() {
 						</ul>
 					</div>
 					<div className="col-span-12 lg:col-span-9">
+						{!isVerified && (
+							<div
+								role="alert"
+								className="mb-5 flex items-start gap-4 rounded-2xl border border-amber-300 bg-amber-50 p-5 text-amber-950 shadow-sm"
+							>
+								<PiWarningCircle
+									className="mt-0.5 shrink-0 text-3xl text-amber-600"
+									aria-hidden="true"
+								/>
+								<div>
+									<h2 className="font-main font-semibold text-lg">
+										{t("Account verification required")}
+									</h2>
+									<p className="mt-1 font-main">
+										{t(
+											"You can't post shipments until your account is verified.",
+										)}
+									</p>
+								</div>
+							</div>
+						)}
 						<form
 							encType="multipart/form-data"
 							onSubmit={handleSubmit}
@@ -1572,9 +1604,7 @@ function NewShipment() {
 							<Button
 								className="w-64 h-13"
 								size={"xl"}
-								disabled={
-									isPending ? true : false
-								}
+								disabled={isPending || !isVerified}
 							>
 								{isPending ? (
 									<Spinner

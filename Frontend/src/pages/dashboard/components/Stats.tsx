@@ -4,7 +4,7 @@ import {
     PiPath,
     PiCheckCircle
 } from "react-icons/pi";
-import HasAccess from "@/components/HasAccess";
+import Can from "@/components/Can";
 import { useTranslation } from "react-i18next";
 import { useStats } from "@/api/hooks/dashboard/useStats";
 import type { StatsResponse } from "@/shared/interfaces/Interfaces";
@@ -25,7 +25,7 @@ function Stats() {
                 statItems.map((stat, idx) => {
                     const Icon = stat.icon;
                     return (
-                        <HasAccess key={idx} role={stat.hasAccess}>
+                        <Can key={idx} permissions={stat.permissions} logical="or">
                             <div key={`stat-${idx}`} className="relative flex flex-col basis-full gap-5 rounded-2xl bg-(--secondary-color) p-5 after:content-start after:absolute after:w-20 after:h-20 after:bg-(--primary-color) after:-top-10 after:-left-10 after:rounded-full after:blur-3xl overflow-hidden">
                                 <div className="flex items-center gap-2">
                                     <Icon className="text-3xl text-(--primary-color)"/>
@@ -33,7 +33,7 @@ function Stats() {
                                 </div>
                                 <h1 className="font-main text-2xl font-extrabold capitalize text-(--primary-text)">{ stats[stat.key as keyof Stats] }</h1>
                             </div>
-                        </HasAccess>
+                        </Can>
                     )
                 })
             }

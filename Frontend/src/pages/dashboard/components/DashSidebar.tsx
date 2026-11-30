@@ -7,7 +7,7 @@ import { useNotification } from "@/components/NotificationContext";
 import { isAxiosError } from "axios";
 import { useTranslation } from "react-i18next";
 import { useProps } from "@/components/PropsProvider";
-import HasAccess from "@/components/HasAccess";
+import Can from "@/components/Can";
 import { sidebarItems } from "@/shared/data/data";
 import { Link } from "react-router-dom";
 import { useSignout } from "@/api/hooks/auth/useSignout";
@@ -49,25 +49,25 @@ function DashSidebar({ closeSidebar, setCloseSidebar }: { closeSidebar: boolean,
                             <img src="/assets/logo.svg" alt="logo" className="w-22"/>
                         </Link>
                     </div>
-                    <div className="w-full h-full flex flex-col justify-between">
-                        <ul className="w-full flex flex-col gap-2">
+                    <div className="w-full h-full flex flex-col justify-between gap-2 overflow-y-scroll scrollbar-hidden">
+                        <ul className="w-full flex flex-col gap-3">
                             {
                                 sidebarItems.map((item, idx) => {
                                     const Icon = item.icon;
                                     return (
-                                        <HasAccess key={idx} role={item.hasAccess}>
+                                        <Can key={idx} permissions={item.permissions} logical="or">
                                             <Link to={{ pathname: item.path }}>
                                                 <li key={`sidebar-item-${idx}`} className="group w-full h-12 px-4 flex items-center gap-3 rounded-10 bg-(--primary-color)/4 duration-300 hover:bg-(--primary-color) cursor-pointer">
                                                     <Icon className="group-hover:text-(--secondary-color) text-xl text-(--primary-color)"/>
                                                     <span className="font-main text-base text-(--primary-color) group-hover:text-(--secondary-color) capitalize whitespace-nowrap">{ item.name }</span>
                                                 </li>
                                             </Link>
-                                        </HasAccess>
+                                        </Can>
                                     )
                                 })
                             }
                         </ul>
-                        <div onClick={handleLogout} className="group w-full h-12 px-4 flex items-center gap-3 rounded-10 bg-(--primary-color)/8 duration-300 hover:bg-(--primary-color) cursor-pointer">
+                        <div onClick={handleLogout} className="group w-full min-h-12 px-4 flex items-center gap-3 rounded-10 bg-(--primary-color)/8 duration-300 hover:bg-(--primary-color) cursor-pointer">
                             <PiSignOut className="group-hover:text-(--secondary-color) text-xl text-(--primary-color)"/>
                             <span className="font-main text-base text-(--primary-color) group-hover:text-(--secondary-color) capitalize">تسجيل الخروج</span>
                         </div>

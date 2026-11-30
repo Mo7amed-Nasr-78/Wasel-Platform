@@ -5,10 +5,7 @@ import * as bcrypt from 'bcrypt';
 import { SendMail } from '@/shared/services/Nodemailer';
 import { OtpGenerator } from '@/shared/services/OtpGenerator';
 import { SignupDto } from './dto/signup.dto';
-import { usernameVerify } from './dto/username-verify';
 import { WalletService } from '../wallet';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
 import { EmailTemplate } from '@/shared/emails/emailTemplates';
 import { EmailService } from '@/jobs/email/email.service';
 
@@ -21,7 +18,7 @@ export class AuthService {
     private readonly emailService: EmailService,
   ) {}
 
-  async signup({ username, role, email, password }: SignupDto) {
+  async signup({ username, companyType, companyName, email, password }: SignupDto) {
     const existingUser = await this.prisma.user.findFirst({
       where: {
         OR: [{ email }, { profile: { is: { username } } }],
@@ -57,32 +54,23 @@ export class AuthService {
         profile: {
           create: {
             username,
-            role,
+            role: "COMPANY_OWNER",
             picture:
               'https://res.cloudinary.com/de5sekaom/image/upload/v1755117756/default-profile-img_f7br6d.jpg',
           },
         },
+        company: {
+          create: {
+            companyName: companyName ?? "New Company",
+            companyType,
+          }
+        }
       },
       include: {
         profile: true,
+        company: true,
       },
     });
-
-    // Send Welcoming email job
-    // console.log('Job start');
-    // if (newUser) {
-    //   const emailMeg = EmailTemplate(
-    //     {
-    //       first_name: newUser.profile.first_name,
-    //       last_name: newUser.profile.last_name,
-    //       username: newUser.profile.username,
-    //     },
-    //     'welcoming',
-    //   );
-
-    //   await this.emailService.sendWelcomeEmail(email, 'Hello There', emailMeg);
-    // }
-    // console.log('Job end');
 
     const userWallet = await this.walletService.initializeWallet(newUser.id);
     if (!userWallet)
@@ -90,6 +78,20 @@ export class AuthService {
         'Failed to create user wallet',
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
+    
+    // Send Welcoming email job
+    if (newUser) {
+      const emailMeg = EmailTemplate(
+        {
+          first_name: newUser.profile.first_name,
+          last_name: newUser.profile.last_name,
+          username: newUser.profile.username,
+        },
+        'welcoming',
+      );
+
+      await this.emailService.sendWelcomeEmail(email, 'Hello There', emailMeg);
+    }
 
     return {
       statusCode: 201,
@@ -112,9 +114,9 @@ export class AuthService {
             id: true,
             role: true,
             username: true,
-            verify: true,
           },
         },
+        company: true
       },
     });
 
@@ -126,13 +128,25 @@ export class AuthService {
       throw new HttpException('Incorrect password', HttpStatus.BAD_REQUEST);
     }
 
+    await this.prisma.profile.update({
+      where: {
+        id: user.profile.id,
+      },
+      data: {
+        isActive: true,
+      },
+    });
+
     const accessToken = await this.jwtService.signAsync(
       {
         sub: user.id,
+        profileId: user.profile.id,
+        companyId: user.company.id,
         email: user.email,
         username: user.profile.username,
         role: user.profile.role,
-        verify: user.profile.verify,
+        companyType: user.company?.companyType ?? null,
+        companyVerificationStatus: user.company.companyVerificationStatus ?? null
       },
       {
         expiresIn: '1h',
@@ -154,6 +168,26 @@ export class AuthService {
     };
   }
 
+  async signout(refreshToken?: string) {
+    if (!refreshToken) {
+      return;
+    }
+
+    const payload = await this.jwtService.verifyAsync(refreshToken, {
+      secret: process.env.JWT_SECRET,
+      ignoreExpiration: true,
+    });
+
+    await this.prisma.profile.update({
+      where: {
+        userId: payload.sub,
+      },
+      data: {
+        isActive: false,
+      },
+    });
+  }
+
   async refresh(refresh: string) {
     try {
       const payload = await this.jwtService.verifyAsync(refresh, {
@@ -169,21 +203,25 @@ export class AuthService {
           email: true,
           profile: {
             select: {
+              id: true,
               username: true,
               role: true,
-              verify: true,
             },
           },
+          company: true
         },
       });
 
       const accessToken = await this.jwtService.signAsync(
         {
           sub: user.id,
+          profileId: user.profile.id,
+          companyId: user.company.id,
           email: user.email,
           username: user.profile.username,
           role: user.profile.role,
-          verify: user.profile.verify,
+          companyType: user.company?.companyType ?? null,
+          companyVerificationStatus: user.company.companyVerificationStatus ?? null
         },
         {
           expiresIn: '1h',
@@ -237,12 +275,6 @@ export class AuthService {
 
     // Background Job
     await this.emailService.sendOtpEmail(email, mailHTML);
-    // try {
-    //   await SendMail(email, 'Your Verification Code', mailHTML);
-    // } catch (err) {
-    //   console.log(err);
-    //   throw new HttpException('Failed to send OTP', HttpStatus.NOT_IMPLEMENTED);
-    // }
 
     const otpToken: string = await this.jwtService.signAsync(
       { otp: newOtp },

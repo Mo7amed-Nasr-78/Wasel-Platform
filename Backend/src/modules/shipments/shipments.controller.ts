@@ -15,21 +15,22 @@ import {
 } from '@nestjs/common';
 import { ShipmentsService } from './shipments.service';
 import { CreateShipmentDto } from './dto/create-shipment.dto';
-import { AuthGuard } from '@/common/guards/jwtAuthGuard';
+import { AuthGuard } from '@/common/guards/jwtAuth.guard';
 import { UpdateShipmentDto } from './dto/update-shipment.dto';
 import { ShipmentQueryParams } from '@/shared/filters';
-import { Roles } from '@/common/decorators/roles.decorator';
-import { RolesGuard } from '@/common/guards/rolesGuard';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { ShipmentAttachments } from '@/shared/interfaces/interfaces';
+import { Permission } from '../permissions/permissions.constants';
+import { RequirePermission } from '../permissions/require-permission.decorator';
+import { RequirePermissionGuard } from '../permissions/require-permission.guard';
 
 @Controller('shipments')
 export class ShipmentsController {
   constructor(private readonly shipmentsService: ShipmentsService) {}
 
   @Get(':shipmentId/offers')
-  @UseGuards(AuthGuard, RolesGuard)
-  @Roles(['MANUFACTURER', 'ADMIN', 'CARRIER_COMPANY', 'INDEPENDENT_CARRIER'])
+  @UseGuards(AuthGuard, RequirePermissionGuard)
+  @RequirePermission(Permission.VIEW_SHIPMENT_OFFERS)
   getShipmentsOffers(@Param('shipmentId') shipmentId: string, @Request() req) {
     const user = req.user;
     return this.shipmentsService.getShipmentOffers(user, shipmentId);
@@ -46,8 +47,8 @@ export class ShipmentsController {
   }
 
   @Post('create')
-  @Roles(['MANUFACTURER', 'ADMIN'])
-  @UseGuards(AuthGuard, RolesGuard)
+  @UseGuards(AuthGuard, RequirePermissionGuard)
+  @RequirePermission(Permission.CREATE_SHIPMENTS)
   @UseInterceptors(
     FileFieldsInterceptor(
       [
@@ -65,21 +66,26 @@ export class ShipmentsController {
     @UploadedFiles()
     shipmentAssets: ShipmentAttachments,
   ) {
-    const { sub, role, verify } = req.user;
+    const { sub, companyVerificationStatus, companyType } = req.user;
     const data: CreateShipmentDto = JSON.parse(body.data);
-    return this.shipmentsService.createShipment({ sub, role, verify }, data, shipmentAssets);
+    return this.shipmentsService.createShipment(
+      { sub, companyVerificationStatus, companyType },
+      data,
+      shipmentAssets,
+    );
   }
 
   @Delete(':id')
-  @Roles(['MANUFACTURER', 'ADMIN'])
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RequirePermissionGuard)
+  @RequirePermission(Permission.DELETE_SHIPMENTS)
   deleteShipment(@Param('id') shpimentId: string, @Request() req) {
-    const { sub, role } = req.user;
-    return this.shipmentsService.deleteShipment(shpimentId, sub, role);
+    const { sub, role, companyType } = req.user;
+    return this.shipmentsService.deleteShipment(shpimentId, sub, role, companyType);
   }
 
   @Patch(':id/update')
-  @Roles(['MANUFACTURER', 'ADMIN'])
+  @UseGuards(AuthGuard, RequirePermissionGuard)
+  @RequirePermission(Permission.UPDATE_SHIPMENTS)
   updateShipment(
     @Param('id') shipmentId: string,
     @Body() body: UpdateShipmentDto,
@@ -88,16 +94,16 @@ export class ShipmentsController {
   }
 
   @Patch(':id/deliver')
-  @Roles(['CARRIER_COMPANY', 'INDEPENDENT_CARRIER'])
-  @UseGuards(AuthGuard, RolesGuard)
+  @UseGuards(AuthGuard, RequirePermissionGuard)
+  @RequirePermission(Permission.DELIVER_SHIPMENTS)
   deliverShipment(@Param('id') shipmentId: string, @Request() req) {
     const user = req.user;
     return this.shipmentsService.deliverShipment(user, shipmentId);
   }
 
   @Post(':id/assign')
-  @Roles(['CARRIER_COMPANY'])
-  @UseGuards(AuthGuard, RolesGuard)
+  @UseGuards(AuthGuard, RequirePermissionGuard)
+  @RequirePermission(Permission.ASSIGN_SHIPMENTS)
   assignDriverAndTruck(
     @Param('id') shipmentId: string,
     @Body() body: { driverId: string; truckId: string },

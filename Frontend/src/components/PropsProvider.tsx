@@ -6,7 +6,6 @@ export type User = {
     username: string,
     first_name: string,
     last_name: string,
-    company_name: string,
     picture: string,
     bio: string,
     gender: string,
@@ -21,6 +20,10 @@ export type User = {
     createdAt: string,
     updatedAt: string,
     userId: string,
+    company_name: string | null,
+    companyType: string | null,
+    companyVerificationStatus: string | null,
+    permissions: string[],
     stats: {
         total_shipments: number,
         pending_shipments: number,
@@ -50,8 +53,8 @@ export const useProps = () => {
 
 const PropsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const [user, setUser] = useState<User | null>(null);
-    // const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
     const [isLoading, setIsLoading] = useState<boolean>(false);
+    console.log(user)
 
     return (
         <PropsContext.Provider value={{

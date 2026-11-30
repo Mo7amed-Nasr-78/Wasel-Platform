@@ -1,42 +1,105 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import {
   Offer,
-  Role,
   Shipment,
   ShipmentStatus,
   DriverStatus,
   TruckStatus,
   VerificationStatus,
+  CompanyType,
+  UserRole,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma/prisma.service';
 import { CreateShipmentDto } from './dto/create-shipment.dto';
 import { UpdateShipmentDto } from './dto/update-shipment.dto';
 import { R2Service } from '@/shared/services/r2/r2.service';
-import Multer from 'multer';
 import { ShipmentAttachments } from '@/shared/interfaces/interfaces';
 import { buildShipmentFilter } from '@/shared/filters';
+import { NotificationsService } from '@/jobs/notifications/notifications.service';
+import { Decimal } from '@prisma/client/runtime/library';
+import { uploadDocuments } from '@/shared/utils/document-upload.util';
+
+type CompanyProfile = {
+  id: string;
+  companyName: string | null;
+  userId: string;
+  user: {
+    profile: {
+      id: string;
+      username: string;
+      first_name: string | null;
+      last_name: string | null;
+      picture: string | null;
+    } | null;
+  };
+};
+
+function profileFromCompany(company: CompanyProfile | null) {
+  if (!company?.user.profile) return null;
+
+  return {
+    ...company.user.profile,
+    userId: company.userId,
+    companyId: company.id,
+    company_name: company.companyName,
+  };
+}
 
 @Injectable()
 export class ShipmentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly R2Service: R2Service,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
-  async getShipment(shipmentId: string): Promise<Shipment> {
+  async getShipment(shipmentId: string) {
     const shipment = await this.prisma.shipment.findUnique({
       where: {
         id: shipmentId,
       },
       include: {
-        profile: true,
+        company: {
+          select: {
+            id: true,
+            companyName: true,
+            userId: true,
+            user: {
+              select: {
+                profile: {
+                  select: {
+                    id: true,
+                    username: true,
+                    first_name: true,
+                    last_name: true,
+                    picture: true,
+                  },
+                },
+              },
+            },
+          },
+        },
         attachments: true,
         acceptedOffer: {
           include: {
-            profile: {
+            company: {
               select: {
-                first_name: true,
-                last_name: true,
+                id: true,
+                companyName: true,
+                userId: true,
+                user: {
+                  select: {
+                    profile: {
+                      select: {
+                        id: true,
+                        username: true,
+                        first_name: true,
+                        last_name: true,
+                        picture: true,
+                      },
+                    },
+                  },
+                },
               },
             },
           },
@@ -61,20 +124,24 @@ export class ShipmentsService {
       throw new HttpException('Shipment not found', HttpStatus.NO_CONTENT);
     }
 
-    return shipment;
+    return {
+      ...shipment,
+      profile: profileFromCompany(shipment.company),
+      acceptedOffer: shipment.acceptedOffer
+        ? {
+            ...shipment.acceptedOffer,
+            profile: profileFromCompany(shipment.acceptedOffer.company),
+          }
+        : null,
+    };
   }
 
-  async getShipments(query): Promise<{
-    total: number;
-    shipments: Shipment[];
-  }> {
+  async getShipments(query) {
     const { where, orderBy, skip, take } = buildShipmentFilter(query);
 
     const [shipments, total] = await this.prisma.$transaction([
       this.prisma.shipment.findMany({
-        where: {
-          status: 'PENDING',
-        },
+        where,
         skip,
         take,
         orderBy,
@@ -85,10 +152,24 @@ export class ShipmentsService {
               url: true,
             },
           },
-          profile: {
+          company: {
             select: {
-              first_name: true,
-              last_name: true,
+              id: true,
+              companyName: true,
+              userId: true,
+              user: {
+                select: {
+                  profile: {
+                    select: {
+                      id: true,
+                      username: true,
+                      first_name: true,
+                      last_name: true,
+                      picture: true,
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -102,31 +183,45 @@ export class ShipmentsService {
 
     return {
       total,
-      shipments,
+      shipments: shipments.map((shipment) => ({
+        ...shipment,
+        profile: profileFromCompany(shipment.company),
+      })),
     };
   }
 
   async getShipmentOffers(user, shipmentId): Promise<Offer[]> {
-    const userId = user.sub;
-    const role = user.role;
+    const { sub: userId, role, companyType } = user;
 
     let offers = [];
 
-    if (role === Role.CARRIER_COMPANY || role === Role.INDEPENDENT_CARRIER) {
+    if (companyType === CompanyType.TRANSPORTATION) {
       const res = await this.prisma.offer.findMany({
         where: {
           shipmentId,
-          profile: {
+          company: {
             userId,
           },
         },
         include: {
-          profile: {
+          company: {
             select: {
-              username: true,
-              first_name: true,
-              last_name: true,
-              picture: true,
+              id: true,
+              companyName: true,
+              userId: true,
+              user: {
+                select: {
+                  profile: {
+                    select: {
+                      id: true,
+                      username: true,
+                      first_name: true,
+                      last_name: true,
+                      picture: true,
+                    },
+                  },
+                },
+              },
             },
           },
           shipment: true,
@@ -136,18 +231,30 @@ export class ShipmentsService {
       offers = res;
     }
 
-    if (role === Role.MANUFACTURER || role === Role.ADMIN) {
+    if (companyType === CompanyType.MANUFACTURER || role === UserRole.ADMIN) {
       const res = await this.prisma.offer.findMany({
         where: {
           shipmentId,
         },
         include: {
-          profile: {
+          company: {
             select: {
-              username: true,
-              first_name: true,
-              last_name: true,
-              picture: true,
+              id: true,
+              companyName: true,
+              userId: true,
+              user: {
+                select: {
+                  profile: {
+                    select: {
+                      id: true,
+                      username: true,
+                      first_name: true,
+                      last_name: true,
+                      picture: true,
+                    },
+                  },
+                },
+              },
             },
           },
           shipment: true,
@@ -164,7 +271,10 @@ export class ShipmentsService {
       );
     }
 
-    return offers;
+    return offers.map((offer) => ({
+      ...offer,
+      profile: profileFromCompany(offer.company),
+    }));
   }
 
   async createShipment(
@@ -172,21 +282,25 @@ export class ShipmentsService {
     data: CreateShipmentDto,
     shipmentAttachments: ShipmentAttachments,
   ) {
-    const { sub, role, verify } = user;
+    const { sub, companyVerificationStatus, companyType } = user;
 
-    const userProfile = await this.prisma.profile.findUnique({
+    const company = await this.prisma.company.findUnique({
       where: {
         userId: sub,
       },
     });
 
-    if (!verify)
+    if (!company) {
+      throw new HttpException('Company not found', HttpStatus.NOT_FOUND);
+    }
+
+    if (!companyVerificationStatus)
       throw new HttpException(
         'You need to verify your account first',
         HttpStatus.BAD_REQUEST,
       );
 
-    if (!Role.MANUFACTURER.includes(role)) {
+    if (!CompanyType.MANUFACTURER.includes(companyType)) {
       throw new HttpException(
         "You can't post a new shipment",
         HttpStatus.NOT_ACCEPTABLE,
@@ -262,36 +376,28 @@ export class ShipmentsService {
         suggestedBudget,
         offerCount: 0,
         ETA,
-        distance,
-        profile: {
+        distance: +distance,
+        company: {
           connect: {
-            id: userProfile.id,
+            id: company.id,
           },
         },
       },
     });
 
-    for (const file of shipmentAttachments.shipmentImgs) {
-      const type = file.mimetype.split('/')[0];
-      const name = file.originalname
-        .split('.')
-        .slice(0, file.originalname.split('.').length - 1)
-        .join('.');
-      const extension = file.originalname
-        .split('.')
-        .splice(file.originalname.split('.').length - 1, 1)[0];
-      const size = (file.size / 1024 / 1024).toFixed(2); // MB
-      const imageUrl = await this.R2Service.uploadFile(
-        file,
-        `users/${sub}/shipments/images/${Date.now()}-${file.originalname}`,
-      );
+    const uploadedImages = await uploadDocuments(
+      this.R2Service,
+      shipmentAttachments.shipmentImgs,
+      `users/${sub}/shipments/images`,
+    );
+    for (const image of uploadedImages) {
       await this.prisma.shipmentAttachment.create({
         data: {
-          attachmentType: type === 'image' ? 'Image' : 'File',
-          url: imageUrl,
-          name,
-          extension,
-          size: `${size} MB`,
+          attachmentType: image.attachmentType,
+          url: image.url,
+          name: image.name,
+          extension: image.extension,
+          size: image.size,
           shipment: {
             connect: {
               id: newShipment.id,
@@ -301,27 +407,19 @@ export class ShipmentsService {
       });
     }
 
-    for (const file of shipmentAttachments.shipmentDocs) {
-      const type = file.mimetype.split('/')[0];
-      const name = file.originalname
-        .split('.')
-        .slice(0, file.originalname.split('.').length - 1)
-        .join('.');
-      const extension = file.originalname
-        .split('.')
-        .splice(file.originalname.split('.').length - 1, 1)[0];
-      const size = (file.size / 1024 / 1024).toFixed(2); // MB
-      const docUrl = await this.R2Service.uploadFile(
-        file,
-        `users/${sub}/shipments/docs/${Date.now()}-${file.originalname}`,
-      );
+    const uploadedDocuments = await uploadDocuments(
+      this.R2Service,
+      shipmentAttachments.shipmentDocs,
+      `users/${sub}/shipments/docs`,
+    );
+    for (const document of uploadedDocuments) {
       await this.prisma.shipmentAttachment.create({
         data: {
-          attachmentType: type === 'image' ? 'Image' : 'File',
-          url: docUrl,
-          name,
-          extension,
-          size: `${size} MB`,
+          attachmentType: document.attachmentType,
+          url: document.url,
+          name: document.name,
+          extension: document.extension,
+          size: document.size,
           shipment: {
             connect: {
               id: newShipment.id,
@@ -340,13 +438,27 @@ export class ShipmentsService {
   async deleteShipment(
     shipmentId: string,
     userId: string,
-    role: Role,
+    role: UserRole,
+    companyType: CompanyType
   ): Promise<{
     status: HttpStatus;
     message: string;
     deletedShipment: Shipment;
   }> {
     let deletedShipment: Shipment | null = null;
+
+    const shipment = await this.prisma.shipment.findUnique({
+      where: {
+        id: shipmentId,
+        status: "PENDING"
+      },
+    });
+
+    if (!shipment)
+      throw new HttpException(
+        "No shipment found",
+        HttpStatus.BAD_REQUEST,
+      );
 
     const deleteShipmentTransaction = async () => {
       return this.prisma.$transaction(async (tx) => {
@@ -403,11 +515,11 @@ export class ShipmentsService {
       });
     };
 
-    if (Role.MANUFACTURER.includes(role)) {
+    if (CompanyType.MANUFACTURER.includes(companyType)) {
       const shipment = await this.prisma.shipment.findUnique({
         where: {
           id: shipmentId,
-          profile: {
+          company: {
             userId,
           },
         },
@@ -420,7 +532,7 @@ export class ShipmentsService {
       deletedShipment = await deleteShipmentTransaction();
     }
 
-    if (Role.ADMIN.includes(role)) {
+    if (UserRole.ADMIN.includes(role)) {
       deletedShipment = await deleteShipmentTransaction();
     }
 
@@ -484,7 +596,7 @@ export class ShipmentsService {
       where: { id: shipmentId },
       include: {
         acceptedOffer: {
-          include: { profile: { select: { id: true, userId: true } } },
+          include: { company: { select: { id: true, userId: true } } },
         },
       },
     });
@@ -507,7 +619,7 @@ export class ShipmentsService {
       );
     }
 
-    const acceptedOfferUserId = shipment.acceptedOffer.profile.userId;
+    const acceptedOfferUserId = shipment.acceptedOffer.company.userId;
     if (acceptedOfferUserId !== userId) {
       throw new HttpException(
         'You are not authorized to confirm this shipment delivering',
@@ -542,8 +654,8 @@ export class ShipmentsService {
         const invoice = await tx.invoice.create({
           data: {
             shipmentId: updatedShipment.id,
-            companyId: updatedShipment.profileId,
-            carrierId: shipment.acceptedOffer.profile.id,
+            companyId: updatedShipment.companyId,
+            carrierId: shipment.acceptedOffer.company.id,
             amount,
             platformFee,
             carrierAmount: amount.sub(platformFee),
@@ -569,22 +681,14 @@ export class ShipmentsService {
     driverId: string,
     truckId: string,
   ) {
+    // const userId = user.sub;
     const userId = user.sub;
-
-    const userProfile = await this.prisma.profile.findUnique({
-      where: { userId },
-      select: { id: true, role: true },
-    });
-
-    if (!userProfile || userProfile.role !== Role.CARRIER_COMPANY) {
-      throw new HttpException('Unauthorized', HttpStatus.UNAUTHORIZED);
-    }
 
     const shipment = await this.prisma.shipment.findUnique({
       where: { id: shipmentId },
       include: {
         acceptedOffer: {
-          include: { profile: { select: { id: true, userId: true } } },
+          include: { company: { select: { id: true, userId: true } } },
         },
       },
     });
@@ -608,8 +712,8 @@ export class ShipmentsService {
     }
 
     // Ensure the caller is the carrier whose offer was accepted
-    const acceptedOfferProfileId = shipment.acceptedOffer.profile.id;
-    if (acceptedOfferProfileId !== userProfile.id) {
+    const acceptedOfferCompanyId = shipment.acceptedOffer.company.id;
+    if (shipment.acceptedOffer.company.userId !== userId) {
       throw new HttpException(
         'You are not authorized to assign assets to this shipment',
         HttpStatus.FORBIDDEN,
@@ -624,7 +728,7 @@ export class ShipmentsService {
       throw new HttpException('Driver not found', HttpStatus.NOT_FOUND);
     }
 
-    if (driver.profileId !== userProfile.id) {
+    if (driver.companyId !== acceptedOfferCompanyId) {
       throw new HttpException(
         'Driver does not belong to your company',
         HttpStatus.FORBIDDEN,
@@ -650,7 +754,7 @@ export class ShipmentsService {
       throw new HttpException('Truck not found', HttpStatus.NOT_FOUND);
     }
 
-    if (truck.profileId !== userProfile.id) {
+    if (truck.companyId !== acceptedOfferCompanyId) {
       throw new HttpException(
         'Truck does not belong to your company',
         HttpStatus.FORBIDDEN,
@@ -684,6 +788,16 @@ export class ShipmentsService {
         data: { status: TruckStatus.IN_WORK },
       }),
     ]);
+
+    await this.notificationsService.sendNotificationToUser(
+      shipment.acceptedOffer.company.userId,
+      {
+        title: 'Shipment in transit',
+        message: 'Your accepted offer shipment is now in transit.',
+        type: 'SHIPMENT_IN_TRANSIT',
+        shipmentId,
+      },
+    );
 
     return {
       status: 200,

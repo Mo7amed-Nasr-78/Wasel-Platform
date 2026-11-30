@@ -1,190 +1,331 @@
-import {
-    PiFaders,
-    // PiCaretDownFill, 
-    PiSquaresFourFill,
-    PiRowsFill,
-    PiMagnifyingGlass,
-} from 'react-icons/pi';
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import axios from "axios";
+import toast from "react-hot-toast";
+import {
+	PiArrowLeft,
+	PiCalendarBlank,
+	PiChatDots,
+	PiFaders,
+	PiMapPin,
+	PiPlus,
+	PiRowsFill,
+	PiSquaresFourFill,
+} from "react-icons/pi";
 import { Button } from "@/components/ui/button";
-import { useProps } from "@/components/PropsProvider";
-import { useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import Main from '@/components/Main';
-import Loader from '@/components/Loader';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-// import { 
-//     DropdownMenu, 
-//     DropdownMenuTrigger, 
-//     DropdownMenuContent, 
-//     DropdownMenuGroup, 
-//     // DropdownMenuItem,
-//     DropdownMenuCheckboxItem
-// } from '@/components/ui/dropdown-menu';
-import { useShipments } from '@/api/hooks/shipments/useShipments';
-import ShipmentCard from '@/components/ShipmentCard';
-import type { Shipment, ShipmentFilter } from '@/shared/interfaces/Interfaces';
-import { Switch } from '@/components/ui/switch';
-import axios from 'axios';
-import PageTitle from '@/components/PageTitle';
-import { shipmentTypesFilter } from '@/shared/data/data';
-import toast from 'react-hot-toast';
+import Can from "@/components/Can";
+import Loader from "@/components/Loader";
+import Main from "@/components/Main";
+import PageTitle from "@/components/PageTitle";
+import { useShipments } from "@/api/hooks/shipments/useShipments";
+import ShipmentCard from "@/components/ShipmentCard";
+import { ReusableFilters } from "@/pages/dashboard/components/filters/ReusableFilters";
+import { shipmentFilters } from "@/pages/dashboard/config/filters";
+import type { Shipment, ShipmentFilter } from "@/shared/interfaces/Interfaces";
+
+const initialFilters: ShipmentFilter = {
+	search: "",
+	type: "",
+	urgent: false,
+	status: ["PENDING"],
+	minWeight: undefined,
+	maxWeight: undefined,
+	pickupAt: undefined,
+	deliveryAt: undefined,
+	noFriday: false,
+	additionalInsurance: false,
+	twoDrivers: false,
+};
+
+const availableShipmentFilters = shipmentFilters.map((filter) =>
+	filter.key === "search"
+		? {
+				...filter,
+				placeholder: "رقم الحمولة أو مدينة الانطلاق والوصول",
+			}
+		: filter,
+);
+
+function formatDate(value: Date | undefined) {
+	if (!value || Number.isNaN(new Date(value).getTime())) {
+		return "غير محدد";
+	}
+
+	return new Date(value).toLocaleDateString("ar-SA", {
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+	});
+}
+
+function ShipmentListRow({ shipment }: { shipment: Shipment }) {
+	return (
+		<article className="flex flex-col gap-4 p-4 transition-colors hover:bg-(--primary-color)/[0.03] sm:flex-row sm:items-center sm:justify-between">
+			<div className="min-w-0 flex-1">
+				<Link
+					to={`/shipments/${shipment.id}`}
+					className="font-main text-sm font-bold text-(--primary-color) hover:underline"
+				>
+					{shipment.shipmentId || shipment.id}
+				</Link>
+				<div className="mt-2 flex min-w-0 items-center gap-2 font-main text-sm text-(--primary-text)">
+					<PiMapPin className="shrink-0 text-(--primary-color)" />
+					<span className="truncate">
+						{shipment.origin.split("-")[0]}
+					</span>
+					<PiArrowLeft className="shrink-0 text-(--tertiary-color)" />
+					<span className="truncate">
+						{shipment.destination.split("-")[0]}
+					</span>
+				</div>
+			</div>
+
+			<div className="grid grid-cols-3 gap-3 sm:w-[min(100%,26rem)]">
+				<div>
+					<p className="font-main text-xs text-(--secondary-text)">
+						موعد التحميل
+					</p>
+					<p className="mt-1 flex items-center gap-1 font-main text-xs font-medium text-(--primary-text)">
+						<PiCalendarBlank className="shrink-0 text-(--primary-color)" />
+						{formatDate(shipment.pickupAt)}
+					</p>
+				</div>
+				<div>
+					<p className="font-main text-xs text-(--secondary-text)">
+						موعد التسليم
+					</p>
+					<p className="mt-1 flex items-center gap-1 font-main text-xs font-medium text-(--primary-text)">
+						<PiCalendarBlank className="shrink-0 text-(--primary-color)" />
+						{formatDate(shipment.deliveryAt)}
+					</p>
+				</div>
+				<div>
+					<p className="font-main text-xs text-(--secondary-text)">
+						العروض
+					</p>
+					<p className="mt-1 flex items-center gap-1 font-main text-xs font-medium text-(--primary-text)">
+						<PiChatDots className="shrink-0 text-(--primary-color)" />
+						{shipment.offerCount || 0}
+					</p>
+				</div>
+			</div>
+
+			<Link to={`/shipments/${shipment.id}`} className="shrink-0">
+				<Button size="sm" variant="outline" className="w-full font-main sm:w-auto">
+					عرض التفاصيل
+				</Button>
+			</Link>
+		</article>
+	);
+}
 
 function Shipments() {
+	const { t } = useTranslation();
+	const [filters, setFilters] = useState<ShipmentFilter>(initialFilters);
+	const [searchInput, setSearchInput] = useState(initialFilters.search);
+	const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+	const { data, isLoading, isError, error, refetch } = useShipments(filters);
+	const shipments: Shipment[] = data?.data?.shipments || [];
+	const total = data?.data?.total ?? shipments.length;
 
-    const { 
-        user,
-    } = useProps();
-    const { t } = useTranslation();
-    
-    // DropdownMenuCheckboxs' states
-    // const [showLatest, setShowLatest] = useState(true);
-    // const [showOldest, setShowOldest] = useState(false);
-    const [ query, setQuery ] = useState<ShipmentFilter>({
-        search: "",
-        type: "",
-        urgent: false,
-        minWeight: undefined,
-        maxWeight: undefined,
-        deliveryAt: "",
-        pickupAt: "",
-        status: undefined
-    })
+	useEffect(() => {
+		const timeout = window.setTimeout(() => {
+			setFilters((current) =>
+				current.search === searchInput
+					? current
+					: { ...current, search: searchInput },
+			);
+		}, 300);
 
-    const { data, isLoading, isError, error } = useShipments(query);
-    const shipments = data?.data.shipments || [];  
+		return () => window.clearTimeout(timeout);
+	}, [searchInput]);
 
-    useEffect(() => {
-        // Error case
-        if (isError) {
-            const axiosMsg = axios.isAxiosError(error) ? error.response?.data.message : "حدث خطأ ما";
-            toast.error(axiosMsg || "حدث خطأ ما");
-        }
-    }, [isError, error])
+	useEffect(() => {
+		if (!isError) return;
 
-    return (
-        <Main>
-            <section className="container mx-auto px-4 sm:px-0 min-h-screen pt-28 mb-24">
-                <div className="flex items-center justify-between">
-                    <PageTitle 
-                        title='الحمولات المتاحة'
-                        // subTitlze='تصفح الحمولات المتاحة أو قم بتقديم عروضك لنقلها بأمان وسرعة'
-                    />
-                    <Link to={"/newShipment"} className={user && ["MANUFACTURER", "ADMIN"].includes(user.role)? 'block': 'hidden' }>
-                        <Button size={"lg"} className="px-8">
-                            إضافة حمولة
-                        </Button>
-                    </Link>
-                </div>
-                <div className="w-full h-full grid grid-cols-12 gap-5">
-                    <div className="col-span-3">
-                        <div className="w-full flex flex-col gap-6 p-5 rounded-2xl bg-(--secondary-color)">
-                            <div className="w-full flex items-center justify-between">
-                                <div className="flex items-center gap-1 text-(--primary-text)">
-                                    <PiFaders className="text-3xl"/>
-                                    <h3 className="font-main text-2xl font-semibold">تصنيف</h3>
-                                </div>
-                                <h4 className="font-main text-base font-medium text-(--blue-color) hover:underline cursor-pointer">مسح الكل</h4>
-                            </div>
+		const axiosMessage = axios.isAxiosError(error)
+			? error.response?.data?.message
+			: undefined;
+		toast.error(axiosMessage || "حدث خطأ ما");
+	}, [isError, error]);
 
-                            <div className="flex flex-col">
-                                <h4 className="font-main text-xl font-medium text-(--primary-text) mb-3">نوع الحمولة</h4>
-                                <div className="flex flex-col gap-3">
-                                    {
-                                        shipmentTypesFilter.map((type, idx) => {
-                                            return (
-                                                <div key={idx} className="flex items-center gap-3">
-                                                    <input type="radio" id={type} name='shipmentType' onChange={(e) => { setQuery({ ...query, type: e.target.value !== "الكل"? e.target.value : "" }) }} value={type} className="relative appearance-none w-5 h-5 rounded-sm border border-(--secondary-text) before:absolute before:top-2/4 before:left-2/4 before:-translate-2/4 before:text-(--secondary-color) checked:before:content-['\2713'] checked:border-(--primary-color) checked:bg-(--primary-color)"/>
-                                                    <label htmlFor={type} className="font-main text-lg font-medium text-(--secondary-text)">{ type }</label>
-                                                </div>
-                                            )
-                                        })
-                                    }
-                                </div>
-                            </div>
+	const clearFilters = () => {
+		setFilters({ ...initialFilters, search: "", status: [] });
+		setSearchInput("");
+	};
 
-                            <div className="flex flex-col">
-                                <h4 className="font-main text-xl font-medium text-(--primary-text) mb-3">الوزن</h4>
-                                <div className="flex items-center gap-3">
-                                    <input type="text" onChange={(e) => setQuery({ ...query, [e.target.name]: Number(e.target.value)? e.target.value : "" })} name='minWeight' placeholder="من" className="w-1/2 py-2 px-4 rounded-lg text-lg placeholder:text-(--secondary-text)/50 border border-(--secondary-text)"/>
-                                    <span className="text-3xl text-(--primary-text)">-</span>
-                                    <input type="text" onChange={(e) => setQuery({ ...query, [e.target.name]: Number(e.target.value)? e.target.value : "" })} name='maxWeight' placeholder="إلي" className="w-1/2 py-2 px-4 rounded-lg text-lg placeholder:text-(--secondary-text)/50 border border-(--secondary-text)"/>
-                                </div>
-                            </div>
+	const handleFilterChange = (key: string, value: unknown) => {
+		if (key === "search") {
+			setSearchInput(String(value ?? ""));
+			return;
+		}
 
-                            <div className="flex flex-col">
-                                <h4 className="font-main text-xl font-medium text-(--primary-text) mb-3">الحالة</h4>
-                                <div className="flex items-center justify-between gap-3">
-                                    <label htmlFor='urgent-btn' className="font-main text-lg font-medium text-(--secondary-text)">حمولة عاجلة</label>
-                                    <Switch dir='ltr' id='urgent-btn' size='default' onCheckedChange={() => { setQuery({ ...query, urgent: !query.urgent }) }}></Switch>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+		setFilters(
+			(current) =>
+				({ ...current, [key]: value }) as ShipmentFilter,
+		);
+	};
 
-                    <div className="w-full col-span-9">
-                        <div className='h-full flex flex-col p-5 rounded-2xl bg-(--secondary-color)'>
-                            <div className="w-full flex items-center justify-between mb-6 gap-6">
-                                <h3 className="font-main text-lg font-normal text-(--tertiary-color) text-nowrap"><span className='text-(--primary-color)'>{ data?.data.total }</span> حمولة متاحة</h3>
-                                <div className="h-12 w-full flex items-center gap-1 px-3 bg-[#7D807F]/10 border border-(--primary-color)/25 rounded-lg">
-                                    <PiMagnifyingGlass className="text-3xl text-(--primary-color)" />
-                                    <input type="text" onChange={(e) => setQuery((prev) => {
-                                        return {
-                                            ...prev,
-                                            [e.target.name]: e.target.value
-                                        }
-                                    })} name='search' className="h-12 w-full font-main text-base focus:outline-none placeholder:font-light placeholder:text-sm" placeholder="ابحث عن حمولتك بمكان الوصول أو الانطلاق" />
-                                </div>
-                                <div className="flex items-center gap-3">
-                                    <div className="w-26 h-12 flex items-center gap-2 px-2 py-1.5 bg-[#7D807F]/10 border border-(--primary-color)/25 rounded-lg">
-                                        <Tooltip>
-                                            <TooltipTrigger className='w-1/2 h-full'>
-                                                <div className="w-full h-full flex items-center justify-center bg-(--secondary-text)/10 rounded-sm cursor-pointer duration-300 hover:scale-95">
-                                                    <PiSquaresFourFill className="text-2xl text-(--primary-color)" />
-                                                </div>
-                                            </TooltipTrigger>
-                                            <TooltipContent>
-                                                <p className='font-main'>{ t("card view") }</p>
-                                            </TooltipContent>
-                                        </Tooltip>
-                                        <Tooltip>
-                                            <TooltipTrigger className='w-1/2 h-full'>
-                                                <div className="w-full h-full flex items-center justify-center bg-(--secondary-text)/10 rounded-sm cursor-pointer duration-300 hover:scale-95">
-                                                    <PiRowsFill className="text-2xl text-(--primary-color)" />
-                                                </div>
-                                            </TooltipTrigger>
-                                            <TooltipContent>
-                                                <p className='font-main'>{ t("rows view") }</p>
-                                            </TooltipContent>
-                                        </Tooltip>
-                                    </div>
-                                </div>
-                            </div>
+	const filterValues = {
+		...filters,
+		search: searchInput,
+	};
 
-                            <div className={`w-full relative ${isLoading || !shipments.length? "h-full flex items-center justify-center": "grid grid-cols-12 gap-3"}`}>
-                                {
-                                    isLoading?
-                                        <Loader />
-                                    :
-                                        shipments.length > 0?
-                                            shipments.map((shipment: Shipment, idx: number) => {
-                                                return (
-                                                    <ShipmentCard key={idx} shipment={shipment}/>
-                                                )
-                                            })
-                                        :
-                                            <div className="col-span-12 w-full h-full flex items-center justify-center">
-                                                <h3 className='font-main text-2xl text-(--primary-color) capitalize'>{ t('No shipments found') }</h3>
-                                            </div>
-                                }
+	return (
+		<Main>
+			<section className="container mx-auto mb-24 min-h-screen px-4 pt-28 sm:px-0">
+				<div className="flex flex-wrap items-center justify-between gap-4">
+					<PageTitle title="الحمولات المتاحة" />
+					<Can permissions={["create:shipments"]}>
+						<Link to="/newShipment">
+							<Button size="lg" className="gap-2 px-6 font-main">
+								<PiPlus className="text-lg" />
+								إضافة حمولة
+							</Button>
+						</Link>
+					</Can>
+				</div>
 
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-        </Main>
-    )
-};
+				<div className="space-y-5">
+					<section className="rounded-2xl border border-(--tertiary-color)/20 bg-(--secondary-color) p-4 shadow-sm sm:p-5">
+						<ReusableFilters
+							configs={availableShipmentFilters}
+							values={
+								filterValues as unknown as Record<
+									string,
+									unknown
+								>
+							}
+							onChange={handleFilterChange}
+							onClear={clearFilters}
+						/>
+					</section>
+
+					<section className="overflow-hidden rounded-2xl border border-(--tertiary-color)/20 bg-(--secondary-color) shadow-sm">
+						<div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--tertiary-color)/15 px-4 py-4 sm:px-5">
+							<div>
+								<p className="font-main text-sm text-(--secondary-text)">
+									الحمولات المطابقة
+								</p>
+								<p className="mt-0.5 font-main text-xl font-bold text-(--primary-text)">
+									<span className="text-(--primary-color)">
+										{total.toLocaleString("ar-SA")}
+									</span>{" "}
+									حمولة
+								</p>
+							</div>
+
+							<div
+								className="flex items-center gap-1 rounded-xl border border-(--tertiary-color)/20 bg-(--bg-color)/30 p-1"
+								role="group"
+								aria-label="طريقة عرض الحمولات"
+							>
+								<button
+									type="button"
+									onClick={() => setViewMode("grid")}
+									aria-label="عرض كبطاقات"
+									aria-pressed={viewMode === "grid"}
+									className={`flex h-9 w-10 items-center justify-center rounded-lg transition-colors ${
+										viewMode === "grid"
+											? "bg-(--primary-color) text-white shadow-sm"
+											: "text-(--secondary-text) hover:bg-(--tertiary-color)/10"
+									}`}
+								>
+									<PiSquaresFourFill className="text-xl" />
+								</button>
+								<button
+									type="button"
+									onClick={() => setViewMode("list")}
+									aria-label="عرض كقائمة"
+									aria-pressed={viewMode === "list"}
+									className={`flex h-9 w-10 items-center justify-center rounded-lg transition-colors ${
+										viewMode === "list"
+											? "bg-(--primary-color) text-white shadow-sm"
+											: "text-(--secondary-text) hover:bg-(--tertiary-color)/10"
+									}`}
+								>
+									<PiRowsFill className="text-xl" />
+								</button>
+							</div>
+						</div>
+
+						<div
+							className="min-h-72"
+							aria-busy={isLoading}
+						>
+							{isLoading ? (
+								<div className="flex min-h-72 items-center justify-center">
+									<Loader />
+								</div>
+							) : isError ? (
+								<div className="flex min-h-72 flex-col items-center justify-center gap-3 p-6 text-center">
+									<p className="font-main text-sm text-red-500">
+										تعذر تحميل الحمولات. حاول مرة أخرى.
+									</p>
+									<Button
+										variant="outline"
+										onClick={() => refetch()}
+										className="font-main"
+									>
+										إعادة المحاولة
+									</Button>
+								</div>
+							) : shipments.length > 0 ? (
+								viewMode === "grid" ? (
+									<div className="grid grid-cols-12 gap-4 p-4 sm:p-5">
+										{shipments.map((shipment) => (
+											<ShipmentCard
+												key={
+													shipment.id ||
+													shipment.shipmentId
+												}
+												shipment={shipment}
+											/>
+										))}
+									</div>
+								) : (
+									<div className="divide-y divide-(--tertiary-color)/15">
+										{shipments.map((shipment) => (
+											<ShipmentListRow
+												key={
+													shipment.id ||
+													shipment.shipmentId
+												}
+												shipment={shipment}
+											/>
+										))}
+									</div>
+								)
+							) : (
+								<div className="flex min-h-72 flex-col items-center justify-center gap-3 p-6 text-center">
+									<div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-(--primary-color)/10 text-(--primary-color)">
+										<PiFaders className="text-2xl" />
+									</div>
+									<div>
+										<h3 className="font-main font-semibold text-(--primary-text)">
+											{t("No shipments found")}
+										</h3>
+										<p className="mt-1 font-main text-sm text-(--secondary-text)">
+											جرّب تغيير الفلاتر أو مسحها لعرض
+											المزيد من الحمولات.
+										</p>
+									</div>
+									<Button
+										variant="outline"
+										onClick={clearFilters}
+										className="font-main"
+									>
+										مسح الفلاتر
+									</Button>
+								</div>
+							)}
+						</div>
+					</section>
+				</div>
+			</section>
+		</Main>
+	);
+}
 
 export default Shipments;

@@ -1,5 +1,5 @@
 import { BudegtType, PaymentType } from '@prisma/client';
-import { IsNotEmpty, IsNumber, IsString, IsOptional, IsBoolean, IsEnum, IsArray } from 'class-validator';
+import { IsNotEmpty, IsNumber, IsString, IsOptional, IsBoolean, IsEnum, IsArray, IsDecimal } from 'class-validator';
 
 export class CreateShipmentDto {
   @IsNotEmpty()
@@ -75,8 +75,8 @@ export class CreateShipmentDto {
   ETA: string
 
   @IsNotEmpty()
-  @IsString()
-  distance: string
+  @IsDecimal()
+  distance: number
 
   @IsOptional()
   @IsBoolean()

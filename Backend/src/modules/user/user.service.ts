@@ -1,14 +1,20 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { PrismaService } from '@/database/prisma/prisma.service';
 import {
+  CompanyType,
   Invoice,
   Offer,
   Profile,
-  Role,
   Shipment,
   ShipmentStatus,
   User,
+  UserRole,
+  VerificationStatus,
 } from '@prisma/client';
+import {
+  Permission,
+  permissionsFor,
+} from '../permissions/permissions.constants';
 import {
   buildShipmentFilter,
   ShipmentQueryParams,
@@ -45,6 +51,7 @@ export class UserService {
       take,
       include: {
         profile: true,
+        company: true,
       },
     });
 
@@ -55,39 +62,42 @@ export class UserService {
     return users;
   }
 
-  async verifyProfile(userId: string): Promise<Profile> {
-    const user = await this.prisma.user.findUnique({
-      where: {
-        id: userId,
-      },
-      include: {
-        profile: true,
-      },
-    });
+  // async verifyProfile(userId: string): Promise<Profile> {
+  //   const user = await this.prisma.user.findUnique({
+  //     where: {
+  //       id: userId,
+  //     },
+  //     include: {
+  //       profile: true,
+  //     },
+  //   });
 
-    if (!user?.profile) {
-      throw new HttpException('Account not found', HttpStatus.NOT_FOUND);
-    }
+  //   if (!user?.profile) {
+  //     throw new HttpException('Account not found', HttpStatus.NO_CONTENT);
+  //   }
 
-    return this.prisma.profile.update({
-      where: {
-        id: user.profile.id,
-      },
-      data: {
-        verify: true,
-      },
-    });
-  }
+  //   return this.prisma.profile.update({
+  //     where: {
+  //       id: user.profile.id,
+  //     },
+  //     data: {
+  //       verify: true
+  //     },
+  //   });
+  // }
 
   async updateUser(
     userId: string,
     data: UpdateUserDto,
     picture?: Express.Multer.File,
-    commercialRegister?: Express.Multer.File,
   ): Promise<{
     status: HttpStatus.OK,
     message: string,
-    profile: Profile,
+    profile: Profile & {
+      company_name: string | null;
+      companyType: CompanyType | null;
+      companyVerificationStatus: VerificationStatus;
+    },
   }> {
     const user = await this.prisma.user.findUnique({
       where: {
@@ -95,12 +105,15 @@ export class UserService {
       },
       include: {
         profile: true,
+        company: true,
       },
     });
 
     if (!user?.profile) {
       throw new HttpException('Account not found', HttpStatus.NOT_FOUND);
     }
+
+    const { company_name, ...profileData } = data;
 
     let pictureUrl: string | undefined;
     let pictureOldKey: string | undefined;
@@ -114,50 +127,56 @@ export class UserService {
       pictureOldKey = this.getR2KeyFromUrl(user.profile.picture);
     }
 
-    let commercialRegisterUrl: string | undefined;
-    let commercialRegisterOldKey: string | undefined;
-
-    if (commercialRegister) {
-      const ext = path.extname(commercialRegister.originalname);
-      commercialRegisterUrl = await this.r2.uploadFile(
-        commercialRegister,
-        `users/${userId}/profile/${Date.now()}-commercialRegister${ext}`,
-      );
-      commercialRegisterOldKey = this.getR2KeyFromUrl(
-        user.profile.commercialRegister,
-      );
-    }
-
     const updatedProfile = await this.prisma.profile.update({
       where: {
         id: user.profile.id,
       },
       data: {
-        ...data,
+        ...profileData,
         ...(pictureUrl ? { picture: pictureUrl } : {}),
-        ...(commercialRegisterUrl
-          ? { commercialRegister: commercialRegisterUrl }
-          : {}),
       },
     });
+
+    let updatedCompany = user.company;
+    if (company_name !== undefined) {
+      const companyData = {
+        ...(company_name !== undefined
+          ? { companyName: company_name.trim() || null }
+          : {}),
+      };
+
+      if (updatedCompany) {
+        updatedCompany = await this.prisma.company.update({
+          where: { id: updatedCompany.id },
+          data: companyData,
+        });
+      }
+    }
 
     if (pictureOldKey) {
       await this.r2.deleteFile(pictureOldKey);
     }
 
-    if (commercialRegisterOldKey) {
-      await this.r2.deleteFile(commercialRegisterOldKey);
-    }
-
     return {
       status: HttpStatus.OK,
       message: "Profile has been updated successfully",
-      profile: updatedProfile
+      profile: {
+        ...updatedProfile,
+        company_name: updatedCompany?.companyName ?? null,
+        companyType: updatedCompany?.companyType ?? null,
+        companyVerificationStatus:
+          updatedCompany?.companyVerificationStatus ??
+          VerificationStatus.PENDING,
+      },
     };
   }
 
-  async getUser(username: string): Promise<
+  async getUser(username: string, includePermissions = false): Promise<
     Profile & {
+      company_name: string | null;
+      companyType: CompanyType | null;
+      companyVerificationStatus: VerificationStatus;
+      permissions?: Permission[];
       stats: {
         total_shipments: number;
         pending_shipments: number;
@@ -169,6 +188,19 @@ export class UserService {
     const profile = await this.prisma.profile.findUnique({
       where: {
         username,
+      },
+      include: {
+        user: {
+          select: {
+            company: {
+              select: {
+                companyName: true,
+                companyType: true,
+                companyVerificationStatus: true,
+              },
+            },
+          },
+        },
       },
     });
 
@@ -187,9 +219,15 @@ export class UserService {
         status: ShipmentStatus.DELAYED,
       },
     });
+    const { user, ...profileData } = profile;
+    const company = user.company;
 
-    return {
-      ...profile,
+    const userData = {
+      ...profileData,
+      company_name: company?.companyName ?? null,
+      companyType: company?.companyType ?? null,
+      companyVerificationStatus:
+        company?.companyVerificationStatus ?? VerificationStatus.PENDING,
       stats: {
         total_shipments: shipmentsCount,
         pending_shipments: pendingShipmentsCount,
@@ -197,11 +235,22 @@ export class UserService {
         rate: 0,
       },
     };
+
+    return includePermissions
+      ? {
+          ...userData,
+          permissions: permissionsFor(
+            profileData.role,
+            company?.companyType ?? undefined,
+          ),
+        }
+      : userData;
   }
 
   async getUserShipments(
     userId: string,
-    role: Role,
+    role: UserRole,
+    companyType: CompanyType,
     query?: ShipmentQueryParams,
   ): Promise<Shipment[] | HttpException> {
     const {
@@ -213,9 +262,9 @@ export class UserService {
 
     let res = [];
 
-    if (Role.MANUFACTURER.includes(role)) {
+    if (CompanyType.MANUFACTURER.includes(companyType)) {
       const shipments = await this.prisma.shipment.findMany({
-        where: { ...baseWhere, profile: { userId } },
+        where: { ...baseWhere, company: { userId } },
         orderBy,
         skip,
         take,
@@ -225,11 +274,10 @@ export class UserService {
     }
 
     if (
-      Role.CARRIER_COMPANY.includes(role) ||
-      Role.INDEPENDENT_CARRIER.includes(role)
+      CompanyType.TRANSPORTATION.includes(companyType)
     ) {
       const shipments = await this.prisma.shipment.findMany({
-        where: { ...baseWhere, acceptedOffer: { profile: { userId } } },
+        where: { ...baseWhere, acceptedOffer: { company: { userId } } },
         orderBy,
         skip,
         take,
@@ -248,7 +296,7 @@ export class UserService {
       res = shipments;
     }
 
-    if (Role.ADMIN.includes(role)) {
+    if (UserRole.ADMIN.includes(role)) {
       const shipments = await this.prisma.shipment.findMany({
         where: baseWhere,
         orderBy,
@@ -268,15 +316,16 @@ export class UserService {
 
   async getUserOffers(
     userId: string,
-    role: Role,
+    role: UserRole,
+    companyType: CompanyType
   ): Promise<Offer[] | HttpException> {
     // "ADMIN" | "MANUFACTURER" | "CARRIER_COMPANY" | "INDEPENDENT_CARRIER"
     let res = [];
 
-    if (['CARRIER_COMPANY', 'INDEPENDENT_CARRIER'].includes(role)) {
+    if (CompanyType.TRANSPORTATION.includes(companyType)) {
       const offers = await this.prisma.offer.findMany({
         where: {
-          profile: {
+          company: {
             userId,
           },
         },
@@ -289,11 +338,11 @@ export class UserService {
       res = offers;
     }
 
-    if (role.includes('MANUFACTURER')) {
+    if (CompanyType.MANUFACTURER.includes(companyType)) {
       const offers = await this.prisma.offer.findMany({
         where: {
           shipment: {
-            profile: {
+            company: {
               userId,
             },
           },
@@ -307,7 +356,7 @@ export class UserService {
       res = offers;
     }
 
-    if (role.includes('ADMIN')) {
+    if (UserRole.ADMIN.includes(role)) {
       const offers = await this.prisma.offer.findMany({});
 
       if (offers.length < 1) {
@@ -320,22 +369,41 @@ export class UserService {
     return res;
   }
 
-  async getUserInvoices(username: string, role: string): Promise<Invoice[]> {
+  async getUserInvoices(username: string, companyType: CompanyType): Promise<Invoice[]> {
     const profile = await this.prisma.profile.findUnique({
       where: {
         username,
+      },
+      select: {
+        userId: true,
+      },
+    });
+
+    if (!profile) {
+      throw new HttpException('User not found', HttpStatus.NOT_FOUND);
+    }
+
+    const company = await this.prisma.company.findUnique({
+      where: {
+        userId: profile.userId,
       },
       select: {
         id: true,
       },
     });
 
+    if (!company) {
+      throw new HttpException('Company not found', HttpStatus.NOT_FOUND);
+    }
+
     const invoices = await this.prisma.invoice.findMany({
       where: {
-        ...(role.includes('INDEPENDENT_CARRIER')
-          ? { carrierId: profile.id }
+        ...(CompanyType.TRANSPORTATION.includes(companyType)
+          ? { carrierId: company.id }
           : {}),
-        ...(role.includes('MANUFACTURER') ? { companyId: profile.id } : {}),
+        ...(CompanyType.MANUFACTURER.includes(companyType)
+          ? { companyId: company.id }
+          : {}),
       },
       include: {
         shipment: true,
@@ -368,7 +436,7 @@ export class UserService {
         id: userId,
       },
       include: {
-        profile: {
+        company: {
           include: {
             offers: true,
             shipments: true,

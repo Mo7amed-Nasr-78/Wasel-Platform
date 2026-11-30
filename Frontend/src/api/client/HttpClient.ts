@@ -128,8 +128,8 @@ class PrivateHttpClient {
 	}
 
 	// Request actions
-	get(url: string) {
-		return this.instance.get(url);
+	get<T = any>(url: string) {
+		return this.instance.get<T>(url);
 	}
 
 	post(url: string, data?: unknown, config?: Record<string, unknown>) {

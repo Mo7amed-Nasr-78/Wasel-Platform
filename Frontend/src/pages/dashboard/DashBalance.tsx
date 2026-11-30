@@ -1,10 +1,12 @@
 import { useBalance } from "@/api/hooks/balance/useBalance";
 import { useTransactions } from "@/api/hooks/balance/useTransactions";
 import { useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import Loader from "@/components/Loader";
 import DashHeader from "./components/DashHeader";
 import PaymentDialog from "@/components/PaymentDialog";
+import { ReusableDataTable } from "./components/ReusableDataTable";
 import {
 	PiPlus,
 	PiArrowDown,
@@ -43,6 +45,93 @@ const formatDate = (iso: string) => {
 	});
 };
 
+const transactionColumns: ColumnDef<Transaction>[] = [
+	{
+		accessorFn: (transaction) =>
+			transaction.description || transaction.type,
+		id: "description",
+		header: "الوصف",
+		cell: ({ row }) => {
+			const transaction = row.original;
+			const isCredit = CREDIT_TYPES.has(transaction.type);
+
+			return (
+				<div className="flex items-center gap-3">
+					<div
+						className={`flex h-8 w-8 items-center justify-center rounded-full ${
+							isCredit
+								? "bg-green-100 text-green-600"
+								: "bg-red-100 text-red-600"
+						}`}
+					>
+						{isCredit ? (
+							<PiArrowDown className="text-sm" />
+						) : (
+							<PiArrowUp className="text-sm" />
+						)}
+					</div>
+					<div>
+						<p className="font-main text-sm text-(--primary-text)">
+							{transaction.description || transaction.type}
+						</p>
+						{transaction.paymentMethod && (
+							<p className="font-main text-xs text-(--secondary-text)">
+								{transaction.paymentMethod}
+							</p>
+						)}
+					</div>
+				</div>
+			);
+		},
+	},
+	{
+		accessorKey: "createdAt",
+		header: "التاريخ",
+		cell: ({ row }) => (
+			<span className="font-main text-sm text-(--secondary-text)">
+				{formatDate(row.original.createdAt)}
+			</span>
+		),
+	},
+	{
+		accessorFn: (transaction) => Number(transaction.amount),
+		id: "amount",
+		header: "المبلغ",
+		cell: ({ row }) => {
+			const isCredit = CREDIT_TYPES.has(row.original.type);
+
+			return (
+				<span
+					className={`font-main text-sm font-medium ${
+						isCredit ? "text-green-600" : "text-red-600"
+					}`}
+				>
+					{isCredit ? "+" : "-"}
+					{Number(row.original.amount).toLocaleString()} ر.س
+				</span>
+			);
+		},
+	},
+	{
+		accessorKey: "status",
+		header: "الحالة",
+		cell: ({ row }) => {
+			const status = statusConfig[row.original.status] || {
+				label: row.original.status,
+				color: "bg-gray-100 text-gray-700",
+			};
+
+			return (
+				<span
+					className={`rounded-full px-2 py-1 text-xs font-medium ${status.color}`}
+				>
+					{status.label}
+				</span>
+			);
+		},
+	},
+];
+
 function DashBalance() {
 	const [isPaymentOpen, setIsPaymentOpen] = useState(false);
 	const { data: balanceData, isLoading, error } = useBalance();
@@ -55,6 +144,29 @@ function DashBalance() {
 	};
 	const transactions: Transaction[] =
 		transactionsData?.data?.data?.transactions || [];
+	const stats = [
+		{
+			label: "الرصيد الكلي",
+			value: balance.total?.toLocaleString() || 0,
+			icon: PiWallet,
+			iconClass: "bg-(--primary-color)/10 text-(--primary-color)",
+			valueClass: "text-(--primary-text)",
+		},
+		{
+			label: "متاح",
+			value: balance.available?.toLocaleString() || 0,
+			icon: PiCheckCircle,
+			iconClass: "bg-green-100 text-green-600",
+			valueClass: "text-green-600",
+		},
+		{
+			label: "معلق",
+			value: balance.pending?.toLocaleString() || 0,
+			icon: PiClock,
+			iconClass: "bg-yellow-100 text-yellow-600",
+			valueClass: "text-yellow-600",
+		},
+	];
 
 	if (isLoading) {
 		return (
@@ -81,64 +193,36 @@ function DashBalance() {
 		<div className="w-full h-full overflow-hidden flex flex-col">
 			<DashHeader title="الرصيد" />
 
-			{/* Balance Cards + Add Funds */}
-			<div className="flex items-stretch justify-between gap-4 mb-6">
-				<div className="flex items-stretch gap-4 flex-1">
-					<div className="relative flex flex-col basis-full gap-4 rounded-2xl bg-(--secondary-color) p-5 after:absolute after:w-20 after:h-20 after:bg-(--primary-color) after:-top-10 after:-left-10 after:rounded-full after:blur-3xl overflow-hidden">
-						<div className="flex items-center gap-2">
-							<PiWallet className="text-2xl text-(--primary-color)" />
-							<h3 className="font-main text-sm text-(--primary-text) font-medium">
-								الرصيد الكلي
-							</h3>
+			<div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+				{stats.map(({ label, value, icon: Icon, iconClass, valueClass }) => (
+					<div
+						key={label}
+						className="flex min-w-0 items-center gap-3 rounded-xl border border-(--tertiary-color)/20 bg-(--secondary-color) px-3 py-2.5"
+					>
+						<div
+							className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${iconClass}`}
+						>
+							<Icon aria-hidden="true" className="h-5 w-5" />
 						</div>
-						<div>
-							<span className="font-main text-2xl font-extrabold text-(--primary-text)">
-								{balance?.toLocaleString() || 0}
-							</span>
-							<span className="font-main text-sm text-(--secondary-text) mr-1">
-								ر.س
-							</span>
-						</div>
-					</div>
-					<div className="relative flex flex-col basis-full gap-4 rounded-2xl bg-(--secondary-color) p-5 after:absolute after:w-20 after:h-20 after:bg-green-500 after:-top-10 after:-left-10 after:rounded-full after:blur-3xl overflow-hidden">
-						<div className="flex items-center gap-2">
-							<PiCheckCircle className="text-2xl text-green-500" />
-							<h3 className="font-main text-sm text-(--primary-text) font-medium">
-								متاح
-							</h3>
-						</div>
-						<div>
-							<span className="font-main text-2xl font-extrabold text-green-600">
-								{balance.available?.toLocaleString() ||
-									0}
-							</span>
-							<span className="font-main text-sm text-(--secondary-text) mr-1">
-								ر.س
-							</span>
+						<div className="min-w-0">
+							<p className="truncate font-main text-xs text-(--secondary-text)">
+								{label}
+							</p>
+							<p
+								className={`font-main text-lg font-bold leading-tight ${valueClass}`}
+							>
+								{value}{" "}
+								<span className="text-xs font-medium text-(--secondary-text)">
+									ر.س
+								</span>
+							</p>
 						</div>
 					</div>
-					<div className="relative flex flex-col basis-full gap-4 rounded-2xl bg-(--secondary-color) p-5 after:absolute after:w-20 after:h-20 after:bg-yellow-500 after:-top-10 after:-left-10 after:rounded-full after:blur-3xl overflow-hidden">
-						<div className="flex items-center gap-2">
-							<PiClock className="text-2xl text-yellow-500" />
-							<h3 className="font-main text-sm text-(--primary-text) font-medium">
-								معلق
-							</h3>
-						</div>
-						<div>
-							<span className="font-main text-2xl font-extrabold text-yellow-600">
-								{balance.pending?.toLocaleString() ||
-									0}
-							</span>
-							<span className="font-main text-sm text-(--secondary-text) mr-1">
-								ر.س
-							</span>
-						</div>
-					</div>
-				</div>
+				))}
 			</div>
 
 			{/* Transactions Table */}
-			<div className="flex-1 rounded-xl border border-(--tertiary-color)/20 bg-(--secondary-color) overflow-hidden flex flex-col">
+			<div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-(--tertiary-color)/20 bg-(--secondary-color)">
 				<div className="px-5 py-4 border-b border-(--tertiary-color)/10 flex items-center justify-between">
 					<h3 className="font-main font-semibold text-base text-(--primary-text)">
 						المعاملات المالية
@@ -160,109 +244,13 @@ function DashBalance() {
 						</p>
 					</div>
 				) : (
-					<div className="flex-1 overflow-y-auto">
-						<table className="w-full text-right">
-							<thead className="bg-(--tertiary-color)/5">
-								<tr>
-									<th className="font-main text-sm font-medium text-(--secondary-text) px-5 py-3">
-										الوصف
-									</th>
-									<th className="font-main text-sm font-medium text-(--secondary-text) px-5 py-3">
-										التاريخ
-									</th>
-									<th className="font-main text-sm font-medium text-(--secondary-text) px-5 py-3">
-										المبلغ
-									</th>
-									<th className="font-main text-sm font-medium text-(--secondary-text) px-5 py-3">
-										الحالة
-									</th>
-								</tr>
-							</thead>
-							<tbody>
-								{transactions.map((t) => {
-									const isCredit =
-										CREDIT_TYPES.has(
-											t.type,
-										);
-									const status =
-										statusConfig[
-											t.status
-										] || {
-											label: t.status,
-											color: "bg-gray-100 text-gray-700",
-										};
-									return (
-										<tr
-											key={t.id}
-											className="border-t border-(--tertiary-color)/10 hover:bg-(--tertiary-color)/5 transition-colors"
-										>
-											<td className="px-5 py-4">
-												<div className="flex items-center gap-3">
-													<div
-														className={`w-8 h-8 rounded-full flex items-center justify-center ${
-															isCredit
-																? "bg-green-100 text-green-600"
-																: "bg-red-100 text-red-600"
-														}`}
-													>
-														{isCredit ? (
-															<PiArrowDown className="text-sm" />
-														) : (
-															<PiArrowUp className="text-sm" />
-														)}
-													</div>
-													<div>
-														<p className="font-main text-sm text-(--primary-text)">
-															{t.description ||
-																t.type}
-														</p>
-														{t.paymentMethod && (
-															<p className="font-main text-xs text-(--secondary-text)">
-																{
-																	t.paymentMethod
-																}
-															</p>
-														)}
-													</div>
-												</div>
-											</td>
-											<td className="px-5 py-4 font-main text-sm text-(--secondary-text)">
-												{formatDate(
-													t.createdAt,
-												)}
-											</td>
-											<td className="px-5 py-4">
-												<span
-													className={`font-main text-sm font-medium ${
-														isCredit
-															? "text-green-600"
-															: "text-red-600"
-													}`}
-												>
-													{isCredit
-														? "+"
-														: "-"}
-													{Number(
-														t.amount,
-													).toLocaleString()}{" "}
-													ر.س
-												</span>
-											</td>
-											<td className="px-5 py-4">
-												<span
-													className={`text-xs px-2 py-1 rounded-full font-medium ${status.color}`}
-												>
-													{
-														status.label
-													}
-												</span>
-											</td>
-										</tr>
-									);
-								})}
-							</tbody>
-						</table>
-					</div>
+					<ReusableDataTable
+						data={transactions}
+						columns={transactionColumns}
+						getRowId={(transaction) => transaction.id}
+						totalLabel="معاملة"
+						className="min-h-0 flex-1 rounded-none border-0"
+					/>
 				)}
 			</div>
 

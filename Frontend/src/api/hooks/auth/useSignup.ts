@@ -11,7 +11,7 @@ export function useSignup() {
 
     return useMutation({
         mutationKey: ["signup"],
-        mutationFn: (data: { role: string | null, username: string, email: string, password: string }) => {
+        mutationFn: (data: { companyType: string, username: string, email: string, password: string }) => {
             toast.loading(t("جاري إنشاء الحساب"));
             return authService.signup(data)
         },
@@ -26,6 +26,7 @@ export function useSignup() {
 
         onError: (err) => {
             const axiosMeg = isAxiosError(err) ? err.response?.data?.message : "شء ما حدث خطأ";
+            toast.dismiss();
             toast.error(t(axiosMeg));
         }
     })

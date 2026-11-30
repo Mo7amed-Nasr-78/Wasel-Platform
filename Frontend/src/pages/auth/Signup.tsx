@@ -22,11 +22,11 @@ function Signup() {
 	const { addNotification } = useNotification();
 
 	// Role param extracting
-	const hasRole = searchParams.has("role");
-	const role = searchParams.get("role");
+	const hasRole = searchParams.has("companyType");
+	const companyType = searchParams.get("companyType");
 
 	useEffect(() => {
-		if (!hasRole || !role) {
+		if (!hasRole || !companyType) {
 			navigate("/account");
 		}
 	});
@@ -53,7 +53,7 @@ function Signup() {
 		try {
 			await signupSchema.validate(form, { abortEarly: false })
 			mutate({
-				role: role?.toUpperCase() || '',
+				companyType: companyType?.toUpperCase() || '',
 				username,
 				email,
 				password

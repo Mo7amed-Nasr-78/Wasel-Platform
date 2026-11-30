@@ -20,6 +20,7 @@ import {
 	PiSteeringWheel,
 	PiUsers,
 	PiReceipt,
+	PiShieldCheck,
 } from "react-icons/pi";
 
 export const ar_months = {
@@ -144,96 +145,70 @@ export const sidebarItems = [
 		name: "الرئيسية",
 		icon: PiHouse,
 		path: "/dashboard",
-		hasAccess: [
-			"admin",
-			"manufacturer",
-			"carrier_company",
-			"independent_carrier",
+		permissions: [
+			"view:dashboard-stats",
+			"view:shipments",
 		],
 	},
 	{
 		name: "المستخدمين",
 		icon: PiUsers,
 		path: "users",
-		hasAccess: ["admin"],
+		permissions: ["view:users"],
+	},
+	{
+		name: "طلبات التوثيق",
+		icon: PiShieldCheck,
+		path: "verification-orders",
+		permissions: ["view:verificationOrders"],
 	},
 	{
 		name: "الحمولات",
 		icon: PiShippingContainer,
 		path: "shipments",
-		hasAccess: [
-			"admin",
-			"manufacturer",
-			"carrier_company",
-			"independent_carrier",
-		],
+		permissions: ["view:shipments"],
 	},
 	{
 		name: "السائقين",
 		icon: PiSteeringWheel,
 		path: "drivers",
-		hasAccess: ["admin", "carrier_company"],
+		permissions: ["view:drivers"],
 	},
 	{
 		name: "الشاحنات",
 		icon: PiTruckTrailer,
 		path: "trucks",
-		hasAccess: ["admin", "carrier_company"],
+		permissions: ["view:trucks"],
 	},
 	{
 		name: "الرصيد",
 		icon: PiWallet,
 		path: "balance",
-		hasAccess: [
-			"admin",
-			"manufacturer",
-			"carrier_company",
-			"independent_carrier",
-		],
+		permissions: ["view:wallets"],
 	},
 	{
 		name: "الفواتير",
 		icon: PiReceipt,
 		path: "invoices",
-		hasAccess: [
-			"admin",
-			"manufacturer",
-			"carrier_company",
-			"independent_carrier",
-		],
+		permissions: ["view:invoices"],
 	},
 	{
 		name: "التتبعات",
 		icon: PiPath,
 		path: "tracking",
-		hasAccess: [
-			"admin",
-			"manufacturer",
-			"carrier_company",
-			"independent_carrier",
-		],
+		permissions: ["view:shipments"],
 	},
 	{
 		name: "العروض",
 		icon: PiTicket,
 		path: "offers",
-		hasAccess: [
-			"admin",
-			"manufacturer",
-			"carrier_company",
-			"independent_carrier",
-		],
+		permissions: ["view:offers", "view:shipment-offers"],
 	},
 	{
 		name: "الإعدادت",
 		icon: PiGear,
 		path: "",
-		hasAccess: [
-			"admin",
-			"manufacturer",
-			"carrier_company",
-			"independent_carrier",
-		],
+		permissions: ["view:user-profile"],
 	},
 ];
 
@@ -242,40 +217,30 @@ export const statItems = [
 		key: "balance",
 		title: "balance",
 		icon: PiWallet,
-		hasAccess: ["admin", "manufacturer", "carrier_company"],
+		permissions: ["view:wallet-balance"],
 	},
 	{
 		key: "totalSpent",
 		title: "total spent",
 		icon: PiWallet,
-		hasAccess: ["manufacturer", "carrier_company"],
+		permissions: ["view:wallet-transactions"],
 	},
 	{
 		key: "activeShipments",
 		title: "active shipments",
 		icon: PiPath,
-		hasAccess: [
-			"admin",
-			"manufacturer",
-			"carrier_company",
-			"independent_carrier",
-		],
+		permissions: ["view:dashboard-stats", "view:shipments"],
 	},
 	{
 		key: "completedShipments",
 		title: "completed shipments",
 		icon: PiCheckCircle,
-		hasAccess: [
-			"admin",
-			"manufacturer",
-			"carrier_company",
-			"independent_carrier",
-		],
+		permissions: ["view:dashboard-stats", "view:shipments"],
 	},
 	{
 		key: "delayedShipments",
 		title: "delayed shipments",
 		icon: PiClock,
-		hasAccess: ["admin"],
+		permissions: ["view:dashboard-stats"],
 	},
 ];

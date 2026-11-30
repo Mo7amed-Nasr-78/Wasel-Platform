@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Param,
-  Post,
   Patch,
   Delete,
   Get,
@@ -13,52 +12,58 @@ import {
   Query,
 } from '@nestjs/common';
 import { UserService } from './user.service';
-import { AuthGuard } from '@/common/guards/jwtAuthGuard';
+import { AuthGuard } from '@/common/guards/jwtAuth.guard';
 import { ShipmentQueryParams, UserQueryParams } from '@/shared/filters';
-import { RolesGuard } from '@/common/guards/rolesGuard';
-import { Roles } from '@/common/decorators/roles.decorator';
-import { Role } from '@prisma/client';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { UpdateUserDto } from './dto/updateUserDto';
 import { UserAttachments } from '@/shared/interfaces/interfaces';
+import { RequirePermissionGuard } from '../permissions/require-permission.guard';
+import { RequirePermission } from '../permissions/require-permission.decorator';
+import { Permission } from '../permissions/permissions.constants';
+import { ApiBearerAuth } from '@nestjs/swagger';
 
 @Controller('user')
 export class UserController {
   constructor(private readonly userService: UserService) {}
 
-  @UseGuards(AuthGuard, RolesGuard)
-  @Roles([Role.ADMIN])
   @Get('')
+  @ApiBearerAuth("bearer")
+  @UseGuards(AuthGuard, RequirePermissionGuard)
+  @RequirePermission(Permission.VIEW_USERS)
   getUsers(@Query() query: UserQueryParams) {
     return this.userService.getUsers(query);
   }
 
   @Get('/shipments')
+  @ApiBearerAuth("bearer")
   @UseGuards(AuthGuard)
   getUserShipments(@Req() req, @Query() query: ShipmentQueryParams) {
-    const { sub, role } = req.user;
-    return this.userService.getUserShipments(sub, role, query);
+    const { sub, role, companyType } = req.user;
+    return this.userService.getUserShipments(sub, role, companyType, query);
   }
 
   @Get('/offers')
+  @ApiBearerAuth("bearer")
   @UseGuards(AuthGuard)
   getUserOffers(@Req() req) {
-    const { sub, role } = req.user;
-    return this.userService.getUserOffers(sub, role);
+    const { sub, role, companyType } = req.user;
+    return this.userService.getUserOffers(sub, role, companyType);
   }
 
   @Get('/invoices')
+  @ApiBearerAuth("bearer")
   @UseGuards(AuthGuard)
   getUserInvoices(@Req() req) {
-    const { username, role } = req.user;
-    return this.userService.getUserInvoices(username, role);
+    const { username, companyType } = req.user;
+    return this.userService.getUserInvoices(username, companyType);
   }
 
-  @UseGuards(AuthGuard)
   @Get('/me')
+  @ApiBearerAuth("bearer")
+  @UseGuards(AuthGuard)
   getCurrentUser(@Req() req) {
     const username = req.user.username;
-    return this.userService.getUser(username);
+    return this.userService.getUser(username, true);
   }
 
   // @UseGuards(AuthGuard)
@@ -67,20 +72,23 @@ export class UserController {
     return this.userService.getUser(username);
   }
 
-  @UseGuards(AuthGuard)
   @Delete('delete')
+  @ApiBearerAuth("bearer")
+  @UseGuards(AuthGuard, RequirePermissionGuard)
+  @RequirePermission(Permission.DELETE_USERS)
   deleteUser(@Req() req) {
     const userId = req.user.sub as string;
     return this.userService.deleteUser(userId);
   }
 
   @Patch('update')
+  @ApiBearerAuth("bearer")
   @UseGuards(AuthGuard)
+  @RequirePermission(Permission.UPDATE_USER_PROFILE)
   @UseInterceptors(
     FileFieldsInterceptor(
       [
         { name: 'picture', maxCount: 1 },
-        { name: 'commercialRegister', maxCount: 1 },
       ],
       {
         limits: {
@@ -99,14 +107,13 @@ export class UserController {
       userId,
       data,
       files.picture?.[0],
-      files.commercialRegister?.[0],
     );
   }
 
-  @Post(':id/verify')
-  @Roles([Role.ADMIN])
-  @UseGuards(AuthGuard, RolesGuard)
-  verifyProfile(@Param('id') userId: string) {
-    return this.userService.verifyProfile(userId);
-  }
+  // @Post(':id/verify')
+  // @UseGuards(AuthGuard, UserRoleGuard)
+  // @Roles([UserRole.ADMIN])
+  // verifyProfile(@Param('id') userId: string) {
+  //   return this.userService.verifyProfile(userId);
+  // }
 }

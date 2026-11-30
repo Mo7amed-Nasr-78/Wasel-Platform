@@ -10,7 +10,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { WalletService } from './wallet.service';
-import { AuthGuard } from '@/common/guards/jwtAuthGuard';
+import { AuthGuard } from '@/common/guards/jwtAuth.guard';
 
 @Controller('wallet')
 export class WalletController {
@@ -20,7 +20,11 @@ export class WalletController {
   @Get('balance')
   async getBalance(@Req() req) {
     const balance = await this.walletService.getBalance(req.user.sub);
-    return { statusCode: HttpStatus.OK, message: 'Balance retrieved', data: { balance } };
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Balance retrieved',
+      data: { balance },
+    };
   }
 
   @UseGuards(AuthGuard)
@@ -45,7 +49,11 @@ export class WalletController {
   @UseGuards(AuthGuard)
   @Post('top-up')
   async topUp(@Req() req, @Body() body: { amount: number; currency?: string }) {
-    const result = await this.walletService.topUp(req.user.sub, body.amount, body.currency);
+    const result = await this.walletService.topUp(
+      req.user.sub,
+      body.amount,
+      body.currency,
+    );
     return {
       statusCode: HttpStatus.CREATED,
       message: 'Payment intent created',
@@ -119,6 +127,10 @@ export class WalletController {
   @Get(':walletId')
   async getWallet(@Param('walletId') walletId: string) {
     const wallet = await this.walletService.getWalletById(walletId);
-    return { statusCode: HttpStatus.OK, message: 'Wallet retrieved', data: wallet };
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Wallet retrieved',
+      data: wallet,
+    };
   }
 }

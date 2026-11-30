@@ -9,11 +9,14 @@ datasource db {
 }
 
 // Global enums
-enum Role {
+enum UserRole {
   ADMIN
+  COMPANY_OWNER
+}
+
+enum CompanyType {
+  TRANSPORTATION
   MANUFACTURER
-  CARRIER_COMPANY
-  INDEPENDENT_CARRIER
 }
 
 enum ShipmentStatus {
@@ -44,9 +47,36 @@ enum AttachmentType {
   Image
 }
 
+enum DocumentType {
+  COMMERCIAL_REGISTER
+  TAX_CERTIFICATE
+  OWNER_ID
+  ADDRESS_PROOF
+  BANK_DETAILS
+  SIGNATORY_AUTHORIZATION
+  TRANSPORT_LICENSE
+  VEHICLE_REGISTRATION
+  VEHICLE_INSURANCE
+  FLEET_LIABILITY_INSURANCE
+  DRIVER_LICENSES
+  INTERNATIONAL_TRANSPORT_PERMIT
+  INDUSTRIAL_LICENSE
+  PRODUCT_CERTIFICATES
+  EXPORT_LICENSE
+  SAFETY_COMPLIANCE_CERTIFICATE
+}
+
 enum VerificationStatus {
   PENDING
   VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+enum VerificationOrderStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 // Payment Enums
@@ -123,27 +153,72 @@ model Profile {
   phone              String?
   dateOfBirth        String?
   age                Int?
-  commercialRegister String?
   carCount           Int?
-  role               Role
+  role           UserRole @default(COMPANY_OWNER)
   isActive           Boolean  @default(false)
-  verify             Boolean  @default(false)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
-  company_name       String?
 
   // Relations
-  otp               Otp?           @relation("ProfileOtp")
-  offers            Offer[]        @relation("ProfileOffers")
-  shipments         Shipment[]     @relation("ProfileShipments")
-  notifications     Notification[] @relation("ProfileNotifications")
-  trucks            Truck[]        @relation("ProfileTrucks")
-  drivers           Driver[]       @relation("ProfileDrivers")
-  addresses         Address[]      @relation("ProfileAdresses")
-  invoicesAsClient  Invoice[]      @relation("CompanyInvoices")
-  invoicesAsCarrier Invoice[]      @relation("CarrierInvoices")
+  otp      Otp?  @relation("ProfileOtp")
   userId            String         @unique
   user              User           @relation("ProfileUser", fields: [userId], references: [id])
+}
+
+model Company {
+  id                       String           @id @default(uuid())
+  companyName              String?
+  companyType              CompanyType?
+  companyVerificationStatus VerificationStatus @default(PENDING)
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
+
+  userId                 String                @unique
+  user                   User                  @relation("UserCompany", fields: [userId], references: [id], onDelete: Cascade)
+  verificationDocuments VerificationDocument[] @relation("CompanyVerificationDocuments")
+  verificationOrders    VerificationOrder[]    @relation("CompanyVerificationOrders")
+  offers                Offer[]                @relation("CompanyOffers")
+  shipments             Shipment[]             @relation("CompanyShipments")
+  notifications         Notification[]         @relation("CompanyNotifications")
+  trucks                Truck[]                @relation("CompanyTrucks")
+  drivers               Driver[]               @relation("CompanyDrivers")
+  addresses             Address[]              @relation("CompanyAddresses")
+  invoicesAsClient      Invoice[]              @relation("CompanyInvoices")
+  invoicesAsCarrier     Invoice[]              @relation("CarrierInvoices")
+}
+
+model VerificationDocument {
+  id              String             @id @default(uuid())
+  documentType    DocumentType
+  fileUrl         String             @db.LongText
+  status          VerificationStatus  @default(PENDING)
+  rejectionReason String?
+  expiryDate      DateTime?
+  verifiedAt      DateTime?
+  uploadedAt      DateTime           @default(now())
+
+  companyId          String
+  company            Company          @relation("CompanyVerificationDocuments", fields: [companyId], references: [id], onDelete: Cascade)
+  verificationOrderId String
+  verificationOrder   VerificationOrder @relation("VerificationOrderDocuments", fields: [verificationOrderId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([status])
+  @@index([verificationOrderId])
+}
+
+model VerificationOrder {
+  id          String                  @id @default(uuid())
+  status      VerificationOrderStatus @default(PENDING)
+  reviewNotes String?                 @db.Text
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+
+  companyId             String
+  company               Company                @relation("CompanyVerificationOrders", fields: [companyId], references: [id], onDelete: Cascade)
+  verificationDocuments VerificationDocument[] @relation("VerificationOrderDocuments")
+
+  @@index([companyId])
 }
 
 model User {
@@ -157,6 +232,7 @@ model User {
   updatedAt DateTime @updatedAt
 
   profile       Profile?        @relation("ProfileUser")
+  company       Company?        @relation("UserCompany")
   authProviders authProviders[]
   wallet        Wallet?
 }
@@ -170,10 +246,10 @@ model Shipment {
   destination String
 
   // Map coordinates
-  origin_lat      Float
-  origin_lng      Float
-  destination_lat Float
-  destination_lng Float
+  origin_lat      Decimal @db.Decimal(10, 7)
+  origin_lng      Decimal @db.Decimal(10, 7)
+  destination_lat Decimal @db.Decimal(10, 7)
+  destination_lng Decimal @db.Decimal(10, 7)
 
   shipmentType String
   packaging    String
@@ -186,7 +262,10 @@ model Shipment {
   stacking     Boolean?
   status       ShipmentStatus @default(PENDING)
   ETA          String?
-  distance     String?
+  tracking_lat Decimal? @db.Decimal(10, 7)
+  tracking_lng Decimal? @db.Decimal(10, 7)
+  tracking_eta String?
+  distance     Float?
 
   pickupAt   DateTime
   deliveryAt DateTime
@@ -216,8 +295,8 @@ model Shipment {
   invoice          Invoice?
   shipmentPayments ShipmentPayment[]    @relation("ShipmentPayments")
   acceptedOffer    Offer?               @relation("AcceptedOffer", fields: [acceptedOfferId], references: [id])
-  profileId        String
-  profile          Profile              @relation("ProfileShipments", fields: [profileId], references: [id])
+  companyId        String
+  company          Company              @relation("CompanyShipments", fields: [companyId], references: [id])
   assignedDriverId String?
   assignedDriver   Driver?              @relation("ShipmentAssignedDriver", fields: [assignedDriverId], references: [id])
   assignedTruckId  String?
@@ -249,8 +328,8 @@ model Offer {
   updatedAt DateTime    @updatedAt
 
   // Relations
-  profileId  String
-  profile    Profile   @relation("ProfileOffers", fields: [profileId], references: [id])
+  companyId  String
+  company    Company   @relation("CompanyOffers", fields: [companyId], references: [id])
   shipmentId String
   shipment   Shipment  @relation("ShipmentOffers", fields: [shipmentId], references: [id])
   acceptedBy Shipment? @relation("AcceptedOffer")
@@ -258,15 +337,14 @@ model Offer {
 
 model Notification {
   id        String   @id @default(uuid())
-  title     String
   message   String   @db.LongText
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations
-  profileId String
-  profile   Profile @relation("ProfileNotifications", fields: [profileId], references: [id])
+  companyId String?
+  company   Company? @relation("CompanyNotifications", fields: [companyId], references: [id])
 }
 
 model Otp {
@@ -311,8 +389,8 @@ model Truck {
   updatedAt           DateTime           @updatedAt
 
   // Relations
-  profileId         String
-  profile           Profile    @relation("ProfileTrucks", fields: [profileId], references: [id])
+  companyId         String
+  company           Company    @relation("CompanyTrucks", fields: [companyId], references: [id])
   assignedShipments Shipment[] @relation("ShipmentAssignedTruck")
 }
 
@@ -333,11 +411,11 @@ model Driver {
   verificationStatus     VerificationStatus @default(PENDING)
 
   // Relations
-  addresses         Address[]  @relation("DriverAddresses")
-  profileId         String
-  profile           Profile    @relation("ProfileDrivers", fields: [profileId], references: [id])
-  assignedShipments Shipment[] @relation("ShipmentAssignedDriver")
-  vacations Vacations[] @relation("DriverVacations")
+  addresses         Address[]   @relation("DriverAddresses")
+  companyId         String
+  company           Company     @relation("CompanyDrivers", fields: [companyId], references: [id])
+  assignedShipments Shipment[]  @relation("ShipmentAssignedDriver")
+  vacations         Vacations[] @relation("DriverVacations")
 
   @@index([id])
 }
@@ -349,8 +427,8 @@ model Address {
   country String
 
   // Relations
-  profileId String?
-  profile   Profile? @relation("ProfileAdresses", fields: [profileId], references: [id])
+  companyId String?
+  company   Company? @relation("CompanyAddresses", fields: [companyId], references: [id])
   driverId  String?
   driver    Driver?  @relation("DriverAddresses", fields: [driverId], references: [id])
 }
@@ -361,10 +439,10 @@ model Invoice {
   shipment   Shipment @relation(fields: [shipmentId], references: [id])
 
   companyId String
-  company   Profile @relation("CompanyInvoices", fields: [companyId], references: [id])
+  company   Company @relation("CompanyInvoices", fields: [companyId], references: [id])
 
   carrierId String
-  carrier   Profile @relation("CarrierInvoices", fields: [carrierId], references: [id])
+  carrier   Company @relation("CarrierInvoices", fields: [carrierId], references: [id])
 
   amount        Decimal
   platformFee   Decimal
@@ -457,14 +535,14 @@ model ShipmentPayment {
 }
 
 model Vacations {
-  id String @id() @default(uuid())
-  status VacationsStatus @default(REST)
-  returning Boolean @default(false)
+  id        String          @id() @default(uuid())
+  status    VacationsStatus @default(REST)
+  returning Boolean         @default(false)
   from_date DateTime
-  to_date DateTime
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt()
+  to_date   DateTime
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt()
 
   driverId String
-  driver Driver @relation("DriverVacations", fields: [driverId] ,references: [id])
+  driver   Driver @relation("DriverVacations", fields: [driverId], references: [id])
 }

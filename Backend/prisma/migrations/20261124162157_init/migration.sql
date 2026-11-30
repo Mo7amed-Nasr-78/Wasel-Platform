@@ -10,18 +10,61 @@ CREATE TABLE `Profile` (
     `phone` VARCHAR(191) NULL,
     `dateOfBirth` VARCHAR(191) NULL,
     `age` INTEGER NULL,
-    `commercialRegister` VARCHAR(191) NULL,
     `carCount` INTEGER NULL,
-    `role` ENUM('ADMIN', 'MANUFACTURER', 'CARRIER_COMPANY', 'INDEPENDENT_CARRIER') NOT NULL,
+    `role` ENUM('ADMIN', 'COMPANY_OWNER') NOT NULL DEFAULT 'COMPANY_OWNER',
     `isActive` BOOLEAN NOT NULL DEFAULT false,
-    `verify` BOOLEAN NOT NULL DEFAULT false,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
-    `company_name` VARCHAR(191) NULL,
     `userId` VARCHAR(191) NOT NULL,
 
     UNIQUE INDEX `Profile_username_key`(`username`),
     UNIQUE INDEX `Profile_userId_key`(`userId`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `Company` (
+    `id` VARCHAR(191) NOT NULL,
+    `companyName` VARCHAR(191) NULL,
+    `companyType` ENUM('TRANSPORTATION', 'MANUFACTURER') NULL,
+    `companyVerificationStatus` ENUM('PENDING', 'VERIFIED', 'REJECTED', 'EXPIRED') NOT NULL DEFAULT 'PENDING',
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updatedAt` DATETIME(3) NOT NULL,
+    `userId` VARCHAR(191) NOT NULL,
+
+    UNIQUE INDEX `Company_userId_key`(`userId`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `VerificationDocument` (
+    `id` VARCHAR(191) NOT NULL,
+    `documentType` ENUM('commercialRegister', 'TAX_CERTIFICATE', 'OWNER_ID', 'ADDRESS_PROOF', 'BANK_DETAILS', 'SIGNATORY_AUTHORIZATION', 'TRANSPORT_LICENSE', 'VEHICLE_REGISTRATION', 'VEHICLE_INSURANCE', 'FLEET_LIABILITY_INSURANCE', 'DRIVER_LICENSES', 'INTERNATIONAL_TRANSPORT_PERMIT', 'INDUSTRIAL_LICENSE', 'PRODUCT_CERTIFICATES', 'EXPORT_LICENSE', 'SAFETY_COMPLIANCE_CERTIFICATE') NOT NULL,
+    `fileUrl` VARCHAR(191) NOT NULL,
+    `status` ENUM('PENDING', 'VERIFIED', 'REJECTED', 'EXPIRED') NOT NULL DEFAULT 'PENDING',
+    `rejectionReason` VARCHAR(191) NULL,
+    `expiryDate` DATETIME(3) NULL,
+    `verifiedAt` DATETIME(3) NULL,
+    `uploadedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `companyId` VARCHAR(191) NOT NULL,
+    `verificationOrderId` VARCHAR(191) NOT NULL,
+
+    INDEX `VerificationDocument_companyId_idx`(`companyId`),
+    INDEX `VerificationDocument_status_idx`(`status`),
+    INDEX `VerificationDocument_verificationOrderId_idx`(`verificationOrderId`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `VerificationOrder` (
+    `id` VARCHAR(191) NOT NULL,
+    `status` ENUM('PENDING', 'APPROVED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
+    `reviewNotes` TEXT NULL,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updatedAt` DATETIME(3) NOT NULL,
+    `companyId` VARCHAR(191) NOT NULL,
+
+    INDEX `VerificationOrder_companyId_idx`(`companyId`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -45,10 +88,10 @@ CREATE TABLE `Shipment` (
     `shipmentId` VARCHAR(191) NOT NULL,
     `origin` VARCHAR(191) NOT NULL,
     `destination` VARCHAR(191) NOT NULL,
-    `origin_lat` DOUBLE NOT NULL,
-    `origin_lng` DOUBLE NOT NULL,
-    `destination_lat` DOUBLE NOT NULL,
-    `destination_lng` DOUBLE NOT NULL,
+    `origin_lat` DECIMAL(10, 7) NOT NULL,
+    `origin_lng` DECIMAL(10, 7) NOT NULL,
+    `destination_lat` DECIMAL(10, 7) NOT NULL,
+    `destination_lng` DECIMAL(10, 7) NOT NULL,
     `shipmentType` VARCHAR(191) NOT NULL,
     `packaging` VARCHAR(191) NOT NULL,
     `goodsType` VARCHAR(191) NOT NULL,
@@ -60,7 +103,10 @@ CREATE TABLE `Shipment` (
     `stacking` BOOLEAN NULL,
     `status` ENUM('PENDING', 'IN_PROGRESS', 'IN_TRANSIT', 'DELAYED', 'DELIVERED', 'CANCELLED', 'SUSPENDED') NOT NULL DEFAULT 'PENDING',
     `ETA` VARCHAR(191) NULL,
-    `distance` VARCHAR(191) NULL,
+    `tracking_lat` DECIMAL(10, 7) NULL,
+    `tracking_lng` DECIMAL(10, 7) NULL,
+    `tracking_eta` VARCHAR(191) NULL,
+    `distance` DOUBLE NULL,
     `pickupAt` DATETIME(3) NOT NULL,
     `deliveryAt` DATETIME(3) NOT NULL,
     `offerCount` INTEGER NOT NULL,
@@ -75,7 +121,7 @@ CREATE TABLE `Shipment` (
     `acceptedOfferId` VARCHAR(191) NULL,
     `createAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
-    `profileId` VARCHAR(191) NOT NULL,
+    `companyId` VARCHAR(191) NOT NULL,
     `assignedDriverId` VARCHAR(191) NULL,
     `assignedTruckId` VARCHAR(191) NULL,
 
@@ -107,7 +153,7 @@ CREATE TABLE `Offer` (
     `status` ENUM('PENDING', 'ACCEPTED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
-    `profileId` VARCHAR(191) NOT NULL,
+    `companyId` VARCHAR(191) NOT NULL,
     `shipmentId` VARCHAR(191) NOT NULL,
 
     PRIMARY KEY (`id`)
@@ -116,12 +162,11 @@ CREATE TABLE `Offer` (
 -- CreateTable
 CREATE TABLE `Notification` (
     `id` VARCHAR(191) NOT NULL,
-    `title` VARCHAR(191) NOT NULL,
     `message` LONGTEXT NOT NULL,
     `isRead` BOOLEAN NOT NULL DEFAULT false,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
-    `profileId` VARCHAR(191) NOT NULL,
+    `companyId` VARCHAR(191) NULL,
 
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -164,11 +209,11 @@ CREATE TABLE `Truck` (
     `truck_front` VARCHAR(191) NOT NULL,
     `truck_type` VARCHAR(191) NOT NULL,
     `truck_model` VARCHAR(191) NOT NULL,
-    `status` ENUM('ACTIVE', 'IN_WORK', 'IN_MAINTENANCE', 'OUT') NOT NULL DEFAULT 'ACTIVE',
-    `verificationStatus` ENUM('PENDING', 'VERIFIED') NOT NULL DEFAULT 'PENDING',
+    `status` ENUM('AVAILABLE', 'IN_WORK', 'IN_MAINTENANCE', 'OUT') NOT NULL DEFAULT 'AVAILABLE',
+    `verificationStatus` ENUM('PENDING', 'VERIFIED', 'REJECTED', 'EXPIRED') NOT NULL DEFAULT 'PENDING',
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
-    `profileId` VARCHAR(191) NOT NULL,
+    `companyId` VARCHAR(191) NOT NULL,
 
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -188,8 +233,8 @@ CREATE TABLE `Driver` (
     `national_id_card_front` VARCHAR(191) NOT NULL,
     `national_id_card_back` VARCHAR(191) NOT NULL,
     `status` ENUM('PENDING', 'AVAILABLE', 'IN_WORK', 'IN_REST') NOT NULL DEFAULT 'PENDING',
-    `verificationStatus` ENUM('PENDING', 'VERIFIED') NOT NULL DEFAULT 'PENDING',
-    `profileId` VARCHAR(191) NOT NULL,
+    `verificationStatus` ENUM('PENDING', 'VERIFIED', 'REJECTED', 'EXPIRED') NOT NULL DEFAULT 'PENDING',
+    `companyId` VARCHAR(191) NOT NULL,
 
     UNIQUE INDEX `Driver_driverId_key`(`driverId`),
     INDEX `Driver_id_idx`(`id`),
@@ -202,7 +247,7 @@ CREATE TABLE `Address` (
     `city` VARCHAR(191) NOT NULL,
     `state` VARCHAR(191) NOT NULL,
     `country` VARCHAR(191) NOT NULL,
-    `profileId` VARCHAR(191) NULL,
+    `companyId` VARCHAR(191) NULL,
     `driverId` VARCHAR(191) NULL,
 
     PRIMARY KEY (`id`)
@@ -314,10 +359,22 @@ CREATE TABLE `Vacations` (
 ALTER TABLE `Profile` ADD CONSTRAINT `Profile_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE `Company` ADD CONSTRAINT `Company_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `VerificationDocument` ADD CONSTRAINT `VerificationDocument_companyId_fkey` FOREIGN KEY (`companyId`) REFERENCES `Company`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `VerificationDocument` ADD CONSTRAINT `VerificationDocument_verificationOrderId_fkey` FOREIGN KEY (`verificationOrderId`) REFERENCES `VerificationOrder`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `VerificationOrder` ADD CONSTRAINT `VerificationOrder_companyId_fkey` FOREIGN KEY (`companyId`) REFERENCES `Company`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE `Shipment` ADD CONSTRAINT `Shipment_acceptedOfferId_fkey` FOREIGN KEY (`acceptedOfferId`) REFERENCES `Offer`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `Shipment` ADD CONSTRAINT `Shipment_profileId_fkey` FOREIGN KEY (`profileId`) REFERENCES `Profile`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `Shipment` ADD CONSTRAINT `Shipment_companyId_fkey` FOREIGN KEY (`companyId`) REFERENCES `Company`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `Shipment` ADD CONSTRAINT `Shipment_assignedDriverId_fkey` FOREIGN KEY (`assignedDriverId`) REFERENCES `Driver`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
@@ -329,13 +386,13 @@ ALTER TABLE `Shipment` ADD CONSTRAINT `Shipment_assignedTruckId_fkey` FOREIGN KE
 ALTER TABLE `ShipmentAttachment` ADD CONSTRAINT `ShipmentAttachment_shipmentId_fkey` FOREIGN KEY (`shipmentId`) REFERENCES `Shipment`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `Offer` ADD CONSTRAINT `Offer_profileId_fkey` FOREIGN KEY (`profileId`) REFERENCES `Profile`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `Offer` ADD CONSTRAINT `Offer_companyId_fkey` FOREIGN KEY (`companyId`) REFERENCES `Company`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `Offer` ADD CONSTRAINT `Offer_shipmentId_fkey` FOREIGN KEY (`shipmentId`) REFERENCES `Shipment`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `Notification` ADD CONSTRAINT `Notification_profileId_fkey` FOREIGN KEY (`profileId`) REFERENCES `Profile`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `Notification` ADD CONSTRAINT `Notification_companyId_fkey` FOREIGN KEY (`companyId`) REFERENCES `Company`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `Otp` ADD CONSTRAINT `Otp_profileId_fkey` FOREIGN KEY (`profileId`) REFERENCES `Profile`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -344,13 +401,13 @@ ALTER TABLE `Otp` ADD CONSTRAINT `Otp_profileId_fkey` FOREIGN KEY (`profileId`) 
 ALTER TABLE `authProviders` ADD CONSTRAINT `authProviders_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `Truck` ADD CONSTRAINT `Truck_profileId_fkey` FOREIGN KEY (`profileId`) REFERENCES `Profile`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `Truck` ADD CONSTRAINT `Truck_companyId_fkey` FOREIGN KEY (`companyId`) REFERENCES `Company`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `Driver` ADD CONSTRAINT `Driver_profileId_fkey` FOREIGN KEY (`profileId`) REFERENCES `Profile`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `Driver` ADD CONSTRAINT `Driver_companyId_fkey` FOREIGN KEY (`companyId`) REFERENCES `Company`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `Address` ADD CONSTRAINT `Address_profileId_fkey` FOREIGN KEY (`profileId`) REFERENCES `Profile`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE `Address` ADD CONSTRAINT `Address_companyId_fkey` FOREIGN KEY (`companyId`) REFERENCES `Company`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `Address` ADD CONSTRAINT `Address_driverId_fkey` FOREIGN KEY (`driverId`) REFERENCES `Driver`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
@@ -359,10 +416,10 @@ ALTER TABLE `Address` ADD CONSTRAINT `Address_driverId_fkey` FOREIGN KEY (`drive
 ALTER TABLE `Invoice` ADD CONSTRAINT `Invoice_shipmentId_fkey` FOREIGN KEY (`shipmentId`) REFERENCES `Shipment`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `Invoice` ADD CONSTRAINT `Invoice_companyId_fkey` FOREIGN KEY (`companyId`) REFERENCES `Profile`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `Invoice` ADD CONSTRAINT `Invoice_companyId_fkey` FOREIGN KEY (`companyId`) REFERENCES `Company`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `Invoice` ADD CONSTRAINT `Invoice_carrierId_fkey` FOREIGN KEY (`carrierId`) REFERENCES `Profile`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `Invoice` ADD CONSTRAINT `Invoice_carrierId_fkey` FOREIGN KEY (`carrierId`) REFERENCES `Company`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `Wallet` ADD CONSTRAINT `Wallet_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;

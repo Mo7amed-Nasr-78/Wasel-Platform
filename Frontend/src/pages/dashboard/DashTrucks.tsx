@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { useTrucks } from "@/api/hooks/trucks/useTrucks";
 import TruckCard from "@/pages/dashboard/components/TruckCard";
 import AddTruckDialog from "@/pages/dashboard/components/AddTruckDialog";
@@ -12,28 +13,177 @@ import {
 	PiSquaresFour,
 	PiTable,
 } from "react-icons/pi";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table";
 import DashHeader from "./components/DashHeader";
 import type { Truck } from "@/shared/interfaces/Interfaces";
 import DocumentPreviewDialog from "./components/DocumentPreviewDialog";
+import { ReusableDataTable } from "./components/ReusableDataTable";
 
 function DashTrucks() {
 	const { data: trucksData, isLoading, error } = useTrucks();
 	const [isDialogOpen, setIsDialogOpen] = useState(false);
-	const [viewMode, setViewMode] = useState<"card" | "grid">("card");
+	const [viewMode, setViewMode] = useState<"card" | "grid">("grid");
 	const [selectedDocument, setSelectedDocument] = useState<{
 		src: string;
 		alt: string;
 	} | null>(null);
 
 	const trucks = (trucksData?.data || []) as Truck[];
+	const stats = [
+		{
+			label: "إجمالي",
+			value: trucks.length,
+			icon: PiTruckTrailer,
+			iconClass: "bg-(--primary-color)/10 text-(--primary-color)",
+			valueClass: "text-(--primary-text)",
+		},
+		{
+			label: "متاح",
+			value: trucks.filter((truck) => truck.status === "AVAILABLE")
+				.length,
+			icon: PiCheckCircle,
+			iconClass: "bg-green-100 text-green-600",
+			valueClass: "text-green-600",
+		},
+		{
+			label: "صيانة",
+			value: trucks.filter((truck) => truck.status === "MAINTENANCE")
+				.length,
+			icon: PiWrench,
+			iconClass: "bg-orange-100 text-orange-600",
+			valueClass: "text-orange-600",
+		},
+	];
+	const columns = useMemo<ColumnDef<Truck>[]>(
+		() => [
+			{
+				id: "image",
+				header: "الصورة",
+				cell: ({ row }) => {
+					const truck = row.original;
+
+					return truck.truck_front ? (
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-sm"
+							onClick={() =>
+								setSelectedDocument({
+									src: truck.truck_front,
+									alt: truck.truck_num,
+								})
+							}
+							aria-label="عرض صورة الشاحنة"
+						>
+							<img
+								src={truck.truck_front}
+								alt={truck.truck_num}
+								className="h-10 w-16 rounded-md object-cover"
+							/>
+						</Button>
+					) : (
+						<span className="text-gray-400">-</span>
+					);
+				},
+			},
+			{
+				accessorKey: "truck_num",
+				header: "رقم الشاحنة",
+				cell: ({ row }) => (
+					<span className="font-medium">
+						{row.original.truck_num}
+					</span>
+				),
+			},
+			{
+				accessorKey: "truck_type",
+				header: "النوع",
+			},
+			{
+				accessorKey: "truck_model",
+				header: "الموديل",
+			},
+			{
+				accessorKey: "status",
+				header: "الحالة",
+				cell: ({ row }) => {
+					const status = row.original.status;
+					const className =
+						status === "AVAILABLE"
+							? "bg-green-100 text-green-700"
+							: status === "MAINTENANCE"
+								? "bg-orange-100 text-orange-700"
+								: "bg-gray-100 text-gray-700";
+
+					return (
+						<span
+							className={`rounded px-2 py-1 text-xs font-medium ${className}`}
+						>
+							{status === "AVAILABLE"
+								? "متاح"
+								: status === "MAINTENANCE"
+									? "صيانة"
+									: "غير متاح"}
+						</span>
+					);
+				},
+			},
+			{
+				accessorKey: "verificationStatus",
+				header: "التحقق",
+				cell: ({ row }) =>
+					row.original.verificationStatus === "VERIFIED"
+						? "تم التحقق"
+						: "قيد الانتظار",
+			},
+			{
+				id: "documents",
+				header: "المستندات",
+				cell: ({ row }) => {
+					const truck = row.original;
+					const documents = [
+						{
+							src: truck.truck_license_front,
+							alt: "رخصة الشاحنة - الأمام",
+						},
+						{
+							src: truck.truck_license_back,
+							alt: "رخصة الشاحنة - الخلف",
+						},
+					];
+
+					return (
+						<div className="flex items-center gap-1">
+							{documents.map(
+								(document) =>
+									document.src && (
+										<Button
+											key={document.alt}
+											type="button"
+											variant="outline"
+											size="icon-sm"
+											onClick={() =>
+												setSelectedDocument(document)
+											}
+											aria-label={document.alt}
+										>
+											<FileImage className="h-4 w-4" />
+										</Button>
+									),
+							)}
+						</div>
+					);
+				},
+			},
+			{
+				id: "actions",
+				header: "الإجراءات",
+				cell: ({ row }) => (
+					<TruckCard truck={row.original} actionsOnly />
+				),
+			},
+		],
+		[],
+	);
 
 	if (isLoading) {
 		return (
@@ -60,51 +210,29 @@ function DashTrucks() {
 		<div className="w-full h-full flex flex-col">
 			<DashHeader title="الشاحنات" />
 
-			{/* Stats Cards */}
-			<div className="flex items-stretch gap-4 mb-2">
-				<div className="relative flex flex-col basis-full gap-4 rounded-2xl bg-(--secondary-color) p-5 after:absolute after:w-20 after:h-20 after:bg-(--primary-color) after:-top-10 after:-left-10 after:rounded-full after:blur-3xl overflow-hidden">
-					<div className="flex items-center gap-2">
-						<PiTruckTrailer className="text-2xl text-(--primary-color)" />
-						<h3 className="font-main text-sm text-(--primary-text) font-medium">
-							إجمالي
-						</h3>
+			<div className="mb-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
+				{stats.map(({ label, value, icon: Icon, iconClass, valueClass }) => (
+					<div
+						key={label}
+						className="flex min-w-0 items-center gap-3 rounded-xl border border-(--tertiary-color)/20 bg-(--secondary-color) px-3 py-2.5"
+					>
+						<div
+							className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${iconClass}`}
+						>
+							<Icon aria-hidden="true" className="h-5 w-5" />
+						</div>
+						<div className="min-w-0">
+							<p className="truncate font-main text-xs text-(--secondary-text)">
+								{label}
+							</p>
+							<p
+								className={`font-main text-lg font-bold leading-tight ${valueClass}`}
+							>
+								{value.toLocaleString("ar-EG")}
+							</p>
+						</div>
 					</div>
-					<span className="font-main text-2xl font-extrabold text-(--primary-text)">
-						{trucks.length}
-					</span>
-				</div>
-				<div className="relative flex flex-col basis-full gap-4 rounded-2xl bg-(--secondary-color) p-5 after:absolute after:w-20 after:h-20 after:bg-green-500 after:-top-10 after:-left-10 after:rounded-full after:blur-3xl overflow-hidden">
-					<div className="flex items-center gap-2">
-						<PiCheckCircle className="text-2xl text-green-500" />
-						<h3 className="font-main text-sm text-(--primary-text) font-medium">
-							متاح
-						</h3>
-					</div>
-					<span className="font-main text-2xl font-extrabold text-green-600">
-						{
-							trucks.filter(
-								(t) => t.status === "AVAILABALE",
-							).length
-						}
-					</span>
-				</div>
-				<div className="relative flex flex-col basis-full gap-4 rounded-2xl bg-(--secondary-color) p-5 after:absolute after:w-20 after:h-20 after:bg-orange-500 after:-top-10 after:-left-10 after:rounded-full after:blur-3xl overflow-hidden">
-					<div className="flex items-center gap-2">
-						<PiWrench className="text-2xl text-orange-500" />
-						<h3 className="font-main text-sm text-(--primary-text) font-medium">
-							صيانة
-						</h3>
-					</div>
-					<span className="font-main text-2xl font-extrabold text-orange-600">
-						{
-							trucks.filter(
-								(t) =>
-									t.status ===
-									"MAINTENANCE",
-							).length
-						}
-					</span>
-				</div>
+				))}
 			</div>
 
 			{/* Trucks Section */}
@@ -174,163 +302,14 @@ function DashTrucks() {
 						</div>
 					</div>
 				) : (
-					<div className="flex-1 overflow-y-auto p-4 mt-3 bg-(--secondary-color) rounded-2xl">
-						<Table dir="rtl">
-							<TableHeader>
-								<TableRow>
-									<TableHead className="text-right">
-										الصورة
-									</TableHead>
-									<TableHead className="text-right">
-										رقم الشاحنة
-									</TableHead>
-									<TableHead className="text-right">
-										النوع
-									</TableHead>
-									<TableHead className="text-right">
-										الموديل
-									</TableHead>
-									<TableHead className="text-right">
-										الحالة
-									</TableHead>
-									<TableHead className="text-right">
-										التحقق
-									</TableHead>
-									<TableHead className="text-right">
-										المستندات
-									</TableHead>
-									<TableHead className="text-right">
-										الإجراءات
-									</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{trucks.map((truck) => (
-									<TableRow key={truck.id}>
-										<TableCell>
-											{truck.truck_front ? (
-												<Button
-													type="button"
-													variant="ghost"
-													size="icon-sm"
-													onClick={() =>
-														setSelectedDocument(
-															{
-																src: truck.truck_front,
-																alt: truck.truck_num,
-															},
-														)
-													}
-													aria-label="عرض صورة الشاحنة"
-												>
-													<img
-														src={
-															truck.truck_front
-														}
-														alt={
-															truck.truck_num
-														}
-														className="w-16 h-10 rounded-md object-cover"
-													/>
-												</Button>
-											) : (
-												<span className="text-gray-400">
-													-
-												</span>
-											)}
-										</TableCell>
-										<TableCell className="font-medium">
-											{
-												truck.truck_num
-											}
-										</TableCell>
-										<TableCell>
-											{
-												truck.truck_type
-											}
-										</TableCell>
-										<TableCell>
-											{
-												truck.truck_model
-											}
-										</TableCell>
-										<TableCell>
-											<span
-												className={`px-2 py-1 rounded text-xs font-medium ${
-													truck.status ===
-													"AVAILABLE"
-														? "bg-green-100 text-green-700"
-														: truck.status ===
-															"MAINTENANCE"
-															? "bg-orange-100 text-orange-700"
-															: "bg-gray-100 text-gray-700"
-												}`}
-											>
-												{truck.status ===
-												"AVAILABLE"
-													? "متاح"
-													: truck.status ===
-														"MAINTENANCE"
-														? "صيانة"
-														: "غير متاح"}
-											</span>
-										</TableCell>
-										<TableCell>
-											{truck.verificationStatus ===
-											"VERIFIED"
-												? "تم التحقق"
-												: "قيد الانتظار"}
-										</TableCell>
-										<TableCell>
-											<div className="flex items-center gap-1">
-												{[
-													{
-														src: truck.truck_license_front,
-														alt: "رخصة الشاحنة - الأمام",
-													},
-													{
-														src: truck.truck_license_back,
-														alt: "رخصة الشاحنة - الخلف",
-													},
-												].map(
-													(
-														document,
-													) =>
-														document.src && (
-															<Button
-																key={
-																	document.alt
-																}
-																type="button"
-																variant="outline"
-																size="icon-sm"
-																onClick={() =>
-																	setSelectedDocument(
-																		document,
-																	)
-																}
-																aria-label={
-																	document.alt
-																}
-															>
-																<FileImage className="w-4 h-4" />
-															</Button>
-														),
-												)}
-											</div>
-										</TableCell>
-										<TableCell>
-											<TruckCard
-												truck={
-													truck
-												}
-												actionsOnly
-											/>
-										</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
+					<div className="min-h-0 flex-1 overflow-hidden pt-3">
+						<ReusableDataTable
+							data={trucks}
+							columns={columns}
+							getRowId={(truck) => truck.id}
+							totalLabel="شاحنة"
+							className="h-full"
+						/>
 					</div>
 				)}
 			</div>

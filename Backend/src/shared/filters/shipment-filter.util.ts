@@ -1,5 +1,19 @@
 import { ShipmentQueryParams, ShipmentFilterResult } from './shipment-filter.types';
 
+function buildNumericRange(minimum?: number, maximum?: number) {
+  const range: { gt?: number; lte?: number } = {};
+
+  if (minimum !== undefined && Number.isFinite(Number(minimum))) {
+    range.gt = Number(minimum);
+  }
+
+  if (maximum !== undefined && Number.isFinite(Number(maximum))) {
+    range.lte = Number(maximum);
+  }
+
+  return Object.keys(range).length > 0 ? range : undefined;
+}
+
 export function buildShipmentFilter(query: ShipmentQueryParams): ShipmentFilterResult {
   const {
     type,
@@ -30,14 +44,19 @@ export function buildShipmentFilter(query: ShipmentQueryParams): ShipmentFilterR
     sortOrder,
   } = query;
 
+  const weightRange = buildNumericRange(minWeight, maxWeight);
+  const lengthRange = buildNumericRange(minLength, maxLength);
+  const widthRange = buildNumericRange(minWidth, maxWidth);
+  const heightRange = buildNumericRange(minHeight, maxHeight);
+
   const where = {
     ...(type ? { shipmentType: type } : {}),
     ...(status
       ? {
           status: {
             in: Array.isArray(status)
-              ? status
-              : status.split(',').map((s) => s.trim()),
+              ? status.map((s) => s.trim().toUpperCase())
+              : status.split(',').map((s) => s.trim().toUpperCase()),
           },
         }
       : {}),
@@ -50,38 +69,10 @@ export function buildShipmentFilter(query: ShipmentQueryParams): ShipmentFilterR
     ...(additionalInsurance ? { additionalInsurance: true } : {}),
     ...(twoDrivers ? { twoDrivers: true } : {}),
     ...(noFriday ? { noFriday: true } : {}),
-    ...(!isNaN(Number(minWeight)) && !isNaN(Number(maxWeight))
-      ? {
-          AND: [
-            { weight: { gt: Number(minWeight) } },
-            { weight: { lte: Number(maxWeight) } },
-          ],
-        }
-      : {}),
-    ...(!isNaN(Number(minLength)) && !isNaN(Number(maxLength))
-      ? {
-          AND: [
-            { length: { gt: Number(minLength) } },
-            { length: { lte: Number(maxLength) } },
-          ],
-        }
-      : {}),
-    ...(!isNaN(Number(minWidth)) && !isNaN(Number(maxWidth))
-      ? {
-          AND: [
-            { width: { gt: Number(minWidth) } },
-            { width: { lte: Number(maxWidth) } },
-          ],
-        }
-      : {}),
-    ...(!isNaN(Number(minHeight)) && !isNaN(Number(maxHeight))
-      ? {
-          AND: [
-            { height: { gt: Number(minHeight) } },
-            { height: { lte: Number(maxHeight) } },
-          ],
-        }
-      : {}),
+    ...(weightRange ? { weight: weightRange } : {}),
+    ...(lengthRange ? { length: lengthRange } : {}),
+    ...(widthRange ? { width: widthRange } : {}),
+    ...(heightRange ? { height: heightRange } : {}),
     ...(pickupAt
       ? {
           pickupAt: {
@@ -101,6 +92,7 @@ export function buildShipmentFilter(query: ShipmentQueryParams): ShipmentFilterR
     ...(search
       ? {
           OR: [
+            { shipmentId: { contains: search } },
             { origin: { contains: search } },
             { destination: { contains: search } },
           ],

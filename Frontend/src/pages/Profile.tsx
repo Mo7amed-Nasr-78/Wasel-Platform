@@ -14,11 +14,13 @@ import {
 	PiEye,
 	PiWallet,
 	PiStar,
+	PiShieldCheck,
 } from "react-icons/pi";
 import { useState } from "react";
 import { profileTabs } from "@/shared/data/data";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import CompanyVerificationDialog from "@/components/CompanyVerificationDialog";
 
 const roleConfig: Record<
 	string,
@@ -76,6 +78,8 @@ function Profile() {
 	// const navigate = useNavigate();
 	const { t } = useTranslation();
 	const [activeTab, setActiveTab] = useState<string>("public_view");
+	const [isVerificationDialogOpen, setIsVerificationDialogOpen] =
+		useState(false);
 
 	const role = user?.role || "";
 	const config = roleConfig[role];
@@ -152,6 +156,19 @@ function Profile() {
 									</div>
 
 									<div className="flex items-center gap-2 shrink-0">
+										{/* Account Status */}
+										{!isVerified && (
+											<button
+												type="button"
+												onClick={() =>
+													setIsVerificationDialogOpen(true)
+												}
+												className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm shadow-emerald-900/15 transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+											>
+												<PiShieldCheck className="h-4 w-4" />
+												توثيق الحساب
+											</button>
+										)}
 										<Link to={`/profile/${user.username}/edit`}>
 											<button className="inline-flex items-center gap-2 rounded-xl bg-(--primary-color) px-4 h-10 text-sm font-medium text-white duration-300 hover:opacity-90">
 												<PiPencil className="w-4 h-4" />
@@ -226,16 +243,6 @@ function Profile() {
 									)}
 								</div>
 							)}
-
-						{/* Account Status */}
-						<div className="mt-4 flex items-center gap-4 text-xs text-(--secondary-text)">
-							{!isVerified && (
-								<button className="inline-flex items-center gap-1.5 text-(--primary-color) hover:underline">
-									<PiPencil className="w-3.5 h-3.5" />
-									توثيق الحساب
-								</button>
-							)}
-						</div>
 					</div>
 				</div>
 
@@ -274,6 +281,10 @@ function Profile() {
 					</div>
 				</div>
 			</section>
+			<CompanyVerificationDialog
+				isOpen={isVerificationDialogOpen}
+				onClose={() => setIsVerificationDialogOpen(false)}
+			/>
 		</Main>
 	);
 }

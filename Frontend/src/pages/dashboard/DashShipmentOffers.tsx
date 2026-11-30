@@ -22,7 +22,7 @@ import { useRejectOffer } from "@/api/hooks/offers/useRejectOffer";
 import { Spinner } from "@/components/ui/spinner";
 import { useAcceptOffer } from "@/api/hooks/offers/useAcceptOffer";
 import { useShipment } from "@/api/hooks/shipments/useShipment";
-import HasAccess from "@/components/HasAccess";
+import Can from "@/components/Can";
 
 
 
@@ -472,29 +472,33 @@ function OfferCard({ offer }: OfferCardProps) {
 				)}
 
 				{/* Actions */}
-				<HasAccess role={["ADMIN", "MANUFACTURER"]}>
+				<Can permissions={["accept:offers", "reject:offers"]} logical="or">
 					{offer.status === "PENDING" && (
 						<div className="pt-4 flex gap-3">
-							<Button
-								type="button"
-								className="flex-1 bg-(--primary-color) hover:bg-(--primary-color)/90 text-white"
-								onClick={() => handleAcceptOffer(offer.id)}
-								disabled={isAcceptPending}
-							>
-								{ isRejectPending? <Spinner /> : "قبول" }
-							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								className="flex-1 font-main"
-								onClick={() => handleRejectOffer(offer.id)}
-								disabled={isRejectPending}
-							>
-								{ isRejectPending? <Spinner /> : "رفض" }
-							</Button>
+							<Can permissions={["accept:offers"]}>
+								<Button
+									type="button"
+									className="flex-1 bg-(--primary-color) hover:bg-(--primary-color)/90 text-white"
+									onClick={() => handleAcceptOffer(offer.id)}
+									disabled={isAcceptPending}
+								>
+									{ isAcceptPending? <Spinner /> : "قبول" }
+								</Button>
+							</Can>
+							<Can permissions={["reject:offers"]}>
+								<Button
+									type="button"
+									variant="outline"
+									className="flex-1 font-main"
+									onClick={() => handleRejectOffer(offer.id)}
+									disabled={isRejectPending}
+								>
+									{ isRejectPending? <Spinner /> : "رفض" }
+								</Button>
+							</Can>
 						</div>
 					)}
-				</HasAccess>
+				</Can>
 			</div>
 		</div>
 	);

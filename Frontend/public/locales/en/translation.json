@@ -38,5 +38,8 @@
 	"الحمولات المتكملة": "completed shipments",
     "تم توثيق الشاحنة بنجاح": "Truck verified successfully",
     "تحتاج لتوثيق حسابك أولاً": "You need to verify your account first",
-    "تاريخ غير صالح": "Invalid shipment's date"
+    "Account verification required": "Account verification required",
+    "You can't post shipments until your account is verified.": "You can't post shipments until your account is verified.",
+    "تاريخ غير صالح": "Invalid shipment's date",
+    "السائق غير متاح": "Driver is not available"
 }   

@@ -11,7 +11,10 @@ import r2Client from '@/shared/services/r2-client';
 export class R2Service {
   private readonly bucket = process.env.R2_BUCKET_NAME!;
 
-  async uploadFile(file: Express.Multer.File, key: string) {
+  async uploadFile(
+    file: Pick<Express.Multer.File, 'buffer' | 'mimetype'>,
+    key: string,
+  ) {
     const command = new PutObjectCommand({
       Bucket: this.bucket,
       Key: key,

@@ -14,13 +14,13 @@ import Profile from "./pages/Profile";
 import Shipments from "./pages/Shipments";
 import NewShipment from "./pages/NewShipment";
 import NotFound from "./pages/NotFound";
+import NoAccess from "./pages/NoAccess";
 import OneTimePassword from "./pages/auth/OneTimePassword";
 import Shipment from "./pages/Shipment";
 import DashLayout from "./pages/dashboard/DashLayout";
 import DashHome from "./pages/dashboard/DashHome";
 import DashShipments from "./pages/dashboard/DashShipments";
 import DashShipmentOffers from "./pages/dashboard/DashShipmentOffers";
-import Can from "./components/Can";
 import DashShipmentEdit from "./pages/dashboard/DashShipmentEdit";
 import DashOffers from "./pages/dashboard/DashOffers";
 // External Libraries
@@ -39,7 +39,7 @@ import DashVerificationOrders from "./pages/dashboard/DashVerificationOrders";
 import DashTracking from "./pages/dashboard/DashTracking";
 import ProfileEdit from "./pages/ProfileEdit";
 import { useCurrentUser } from "./api/hooks/user/useCurrentUser";
-import ProtectedRoute from "./components/ProtectedRoute";
+import HasAccess from "./components/HasAccess";
 // Socket connection
 import { socket } from "./socket/socket";
 
@@ -59,6 +59,7 @@ const publicRoutes = [
 	{ path: "/signup", element: <Signup /> },
 	{ path: "/forgetpassword", element: <ForgetPassword /> },
 	{ path: "/resetpassword", element: <ResetPassword /> },
+	{ path: "/no-access", element: <NoAccess /> },
 	{ path: "/verification", element: <OneTimePassword /> },
 	{ path: "/profile/:username", element: <Profile /> },
 	{ path: "/profile/:username/edit", element: <ProfileEdit /> },
@@ -70,32 +71,88 @@ const protectedRoutes = [
 	{
 		path: "/newShipment",
 		element: (
-			<ProtectedRoute>
+			<HasAccess permissions={["create:shipments"]}>
 				<NewShipment />
-			</ProtectedRoute>
+			</HasAccess>
 		),
 	},
 ];
 
 const dashboardRoutes = [
-	{ path: "", element: <DashHome /> },
-	{ path: "shipments", element: <DashShipments /> },
-	{ path: "shipments/:shipmentId", element: <DashShipmentOffers /> },
-	{ path: "shipments/:shipmentId/edit", element: <DashShipmentEdit /> },
-	{ path: "offers", element: <DashOffers /> },
-	{ path: "drivers", element: <DashDrivers /> },
-	{ path: "trucks", element: <DashTrucks /> },
-	{ path: "balance", element: <DashBalance /> },
-	{ path: "users", element: <DashUsers /> },
-	{ path: "invoices", element: <DashInvoices /> },
-	{ path: "verification-orders", element: <DashVerificationOrders /> },
-	{ path: "notifications", element: <DashNotifications /> },
-	{ path: "tracking", element: <DashTracking /> },
+	{
+		path: "",
+		element: <DashHome />,
+		permissions: ["view:dashboard-stats", "view:shipments"],
+		logical: "or" as const,
+	},
+	{
+		path: "shipments",
+		element: <DashShipments />,
+		permissions: ["view:shipments"],
+	},
+	{
+		path: "shipments/:shipmentId",
+		element: <DashShipmentOffers />,
+		permissions: ["view:shipment-offers"],
+	},
+	{
+		path: "shipments/:shipmentId/edit",
+		element: <DashShipmentEdit />,
+		permissions: ["update:shipments"],
+	},
+	{
+		path: "offers",
+		element: <DashOffers />,
+		permissions: ["view:offers", "view:shipment-offers"],
+		logical: "or" as const,
+	},
+	{
+		path: "drivers",
+		element: <DashDrivers />,
+		permissions: ["view:drivers"],
+	},
+	{
+		path: "trucks",
+		element: <DashTrucks />,
+		permissions: ["view:trucks"],
+	},
+	{
+		path: "balance",
+		element: <DashBalance />,
+		permissions: ["view:wallets", "view:wallet-balance"],
+		logical: "or" as const,
+	},
+	{
+		path: "users",
+		element: <DashUsers />,
+		permissions: ["view:users"],
+	},
+	{
+		path: "invoices",
+		element: <DashInvoices />,
+		permissions: ["view:invoices"],
+	},
+	{
+		path: "verification-orders",
+		element: <DashVerificationOrders />,
+		permissions: ["view:verificationOrders"],
+	},
+	{
+		path: "notifications",
+		element: <DashNotifications />,
+		permissions: ["view:notifications"],
+	},
+	{
+		path: "tracking",
+		element: <DashTracking />,
+		permissions: ["track:shipments", "view:shipments"],
+		logical: "or" as const,
+	},
 ];
 
 function App() {
 	const { i18n } = useTranslation();
-	const { setIsLoading } = useProps();
+	const { setIsLoading, setIsAuthInitialized } = useProps();
 	const { user } = useProps();
 
 	// set signout into httpClient
@@ -118,8 +175,10 @@ function App() {
 		if (!noAuthPages.has(currentPath)) {
 			setIsLoading(true);
 			refresh();
+		} else {
+			setIsAuthInitialized(true);
 		}
-	}, []);
+	}, [i18n, refresh, setIsAuthInitialized, setIsLoading]);
 
 	// Socket connection
 	useEffect(() => {
@@ -145,8 +204,17 @@ function App() {
 
 		if (isRefreshError) {
 			setIsLoading(false);
+			setIsAuthInitialized(true);
 		}
-	}, [isRefreshSuccess, isRefreshError, refreshError]);
+	}, [
+		isRefreshSuccess,
+		isRefreshError,
+		refreshError,
+		currentUser,
+		refreshRes,
+		setIsAuthInitialized,
+		setIsLoading,
+	]);
 
 	return (
 		<Suspense>
@@ -162,23 +230,40 @@ function App() {
 				<Route
 					path="/dashboard"
 					element={
-						<ProtectedRoute>
-							<Can
-								permissions={["view:dashboard-stats", "view:shipments"]}
-								logical="or"
-							>
-								<DashLayout />
-							</Can>
-						</ProtectedRoute>
+						<HasAccess
+							permissions={[
+								"view:dashboard-stats",
+								"view:shipments",
+							]}
+							logical="or"
+						>
+							<DashLayout />
+						</HasAccess>
 					}
 				>
-					{dashboardRoutes.map(({ path, element }) => (
-						<Route
-							key={path}
-							path={path}
-							element={element}
-						/>
-					))}
+					{dashboardRoutes.map(
+						({
+							path,
+							element,
+							permissions,
+							logical,
+						}) => (
+							<Route
+								key={path}
+								path={path}
+								element={
+									<HasAccess
+										permissions={
+											permissions
+										}
+										logical={logical}
+									>
+										{element}
+									</HasAccess>
+								}
+							/>
+						),
+					)}
 				</Route>
 
 				<Route path="*" element={<NotFound />} />

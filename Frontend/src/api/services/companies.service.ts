@@ -14,6 +14,29 @@ export interface ReviewVerificationDocumentPayload {
 	rejectionReason?: string;
 }
 
+export interface VerificationDocument {
+	id: string;
+	documentType: string;
+	fileUrl: string;
+	status: VerificationDocumentReviewStatus | "PENDING";
+	rejectionReason: string | null;
+	expiryDate: string | null;
+	verifiedAt: string | null;
+	uploadedAt: string;
+	companyId: string;
+	verificationOrderId: string;
+}
+
+export interface CurrentVerificationOrder {
+	id: string;
+	status: VerificationOrderStatus;
+	reviewNotes: string | null;
+	createdAt: string;
+	updatedAt: string;
+	companyId: string;
+	verificationDocuments: VerificationDocument[];
+}
+
 class CompaniesService {
 	getVerificationOrders(query?: VerificationOrdersQuery) {
 		const params = new URLSearchParams();
@@ -23,6 +46,20 @@ class CompaniesService {
 		const queryString = params.toString();
 		return privateHttpClient.get(
 			`/companies/verification-orders${queryString ? `?${queryString}` : ""}`,
+		);
+	}
+
+	getCurrentVerificationOrder() {
+		return privateHttpClient.get<CurrentVerificationOrder | null>(
+			"/companies/verification-orders/current",
+		);
+	}
+
+	replaceVerificationDocument(documentId: string, formData: FormData) {
+		return privateHttpClient.patch(
+			`/companies/verification-documents/${documentId}/replace`,
+			formData,
+			{ headers: { "Content-Type": "multipart/form-data" } },
 		);
 	}
 

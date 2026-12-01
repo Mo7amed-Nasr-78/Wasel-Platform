@@ -2,18 +2,25 @@ import {
   Controller,
   Body,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Patch,
   Post,
   Query,
   Req,
+  UploadedFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileFieldsInterceptor } from '@nestjs/platform-express';
+import {
+  FileFieldsInterceptor,
+  FileInterceptor,
+} from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiAcceptedResponse,
   ApiBody,
   ApiConsumes,
   ApiTags,
@@ -32,6 +39,12 @@ type AuthenticatedRequest = ExpressRequest & {
   user: {
     sub: string;
   };
+};
+
+type ReplacementUpload = {
+  buffer: Buffer;
+  mimetype: string;
+  originalname: string;
 };
 
 const documentFields = Object.values(DocumentType).map((name) => ({
@@ -71,6 +84,31 @@ export class CompaniesController {
     return this.companiesService.getVerificationOrders(query);
   }
 
+  @Get('verification-orders/current')
+  getCurrentVerificationOrder(@Req() req: AuthenticatedRequest) {
+    return this.companiesService.getCurrentVerificationOrder(req.user.sub);
+  }
+
+  @Patch('verification-documents/:documentId/replace')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: {
+        fileSize: 5 * 1024 * 1024,
+      },
+    }),
+  )
+  replaceVerificationDocument(
+    @Param('documentId') documentId: string,
+    @UploadedFile() file: ReplacementUpload,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.companiesService.replaceRejectedVerificationDocument(
+      req.user.sub,
+      documentId,
+      file,
+    );
+  }
+
   @Patch('verification-documents/:documentId/review')
   @RequirePermission(Permission.VERIFY_COMPANY_DOCUMENTS)
   reviewVerificationDocument(
@@ -81,6 +119,18 @@ export class CompaniesController {
   }
 
   @Post('verification-orders')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiAcceptedResponse({
+    description: 'Verification documents queued for upload',
+    schema: {
+      type: 'object',
+      properties: {
+        verificationOrderId: { type: 'string' },
+        jobId: { type: 'string' },
+        status: { type: 'string', example: 'PROCESSING' },
+      },
+    },
+  })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {

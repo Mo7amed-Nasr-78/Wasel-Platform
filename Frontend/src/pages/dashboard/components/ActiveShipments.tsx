@@ -18,16 +18,10 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table";
 import type { Driver, Shipment, Truck } from "@/shared/interfaces/Interfaces";
 import { useMemo, useState } from "react";
+import type { CellContext, ColumnDef } from "@tanstack/react-table";
+import { ReusableDataTable } from "./ReusableDataTable";
 import { PiCheckCircle, PiEye, PiMapPin, PiTruck } from "react-icons/pi";
 import { Link } from "react-router-dom";
 import { useDrivers } from "@/api/hooks/drivers/useDrivers";
@@ -177,6 +171,169 @@ function ActiveShipments() {
 		setIsAssignDialogOpen(true);
 	};
 
+	const columns = useMemo<ColumnDef<Shipment, unknown>[]>(() => {
+		const nextColumns: ColumnDef<Shipment, unknown>[] = [
+			{
+				accessorKey: "shipmentId",
+				header: "رقم الشحنة",
+				cell: ({ row }: CellContext<Shipment, unknown>) => (
+					<span className="font-main font-medium text-(--primary-text)">
+						{row.original.shipmentId}
+					</span>
+				),
+			},
+			{
+				id: "route",
+				header: "المسار",
+				cell: ({ row }: CellContext<Shipment, unknown>) => (
+					<div className="flex items-center gap-2 text-(--secondary-text)">
+						<span>
+							{row.original.origin.split("-")[0]}
+						</span>
+						<span className="text-(--tertiary-color)">
+							←
+						</span>
+						<span>
+							{
+								row.original.destination.split(
+									"-",
+								)[0]
+							}
+						</span>
+					</div>
+				),
+			},
+			{
+				accessorKey: "status",
+				header: "الحالة",
+				cell: ({ row }: CellContext<Shipment, unknown>) => {
+					const statusColor = getStatusBadgeColor(
+						row.original.status,
+					);
+					return (
+						<span
+							className={`text-sm px-3 py-1 rounded-full ${statusColor.bg} ${statusColor.text}`}
+						>
+							{statusColor.label}
+						</span>
+					);
+				},
+			},
+			{
+				accessorKey: "budgetType",
+				header: "الميزانية",
+				cell: ({ row }: CellContext<Shipment, unknown>) => (
+					<span className="text-sm px-3 py-1 rounded-full bg-yellow-500/10 text-yellow-700">
+						{row.original.budgetType ===
+							"OPEN_BUDGET" && "مفتوحة"}
+						{row.original.budgetType ===
+							"LIMITED_BUDGET" && "محدودة"}
+					</span>
+				),
+			},
+			{
+				accessorKey: "offerCount",
+				header: "العروض",
+				cell: ({ row }: CellContext<Shipment, unknown>) => (
+					<div className="text-center font-main text-(--primary-text) font-medium">
+						{row.original.offerCount || 0}
+					</div>
+				),
+			},
+		];
+
+		if (isManufacturer) {
+			nextColumns.push({
+				id: "bestPrice",
+				header: "أفضل سعر",
+				cell: ({ row }: CellContext<Shipment, unknown>) => (
+					<div className="text-right font-main font-bold text-(--primary-color)">
+						{row.original.bestPrice || 0}
+					</div>
+				),
+			});
+		}
+
+		if (isTransportation) {
+			nextColumns.push({
+				id: "acceptedPrice",
+				header: "سعرك",
+				cell: ({ row }: CellContext<Shipment, unknown>) => (
+					<div className="text-right font-main font-bold text-(--primary-color)">
+						{row.original.acceptedOffer?.price || 0} ر.س
+					</div>
+				),
+			});
+		}
+
+		nextColumns.push(
+			{
+				accessorKey: "ETA",
+				header: "وقت الحمولة",
+				cell: ({ row }: CellContext<Shipment, unknown>) => (
+					<div className="text-right font-main font-bold text-(--primary-color)">
+						{row.original.ETA}
+					</div>
+				),
+			},
+			{
+				id: "actions",
+				header: "الإجراءات",
+				cell: ({ row }: CellContext<Shipment, unknown>) => (
+					<div className="flex items-center justify-start gap-2">
+						{isTransportation &&
+							row.original.status ===
+								"IN_TRANSIT" && (
+								<DeliverButton
+									shipmentId={
+										row.original.id
+									}
+								/>
+							)}
+						{canAssignShipment &&
+							row.original.status ===
+								"IN_PROGRESS" && (
+								<Button
+									size="sm"
+									variant="outline"
+									className="h-9 px-3 rounded-8"
+									onClick={() =>
+										openAssignDialog(
+											row.original
+												.id,
+										)
+									}
+								>
+									<PiTruck className="text-lg" />
+								</Button>
+							)}
+						<Link
+							to={{
+								pathname: `/dashboard/shipments/${row.original.id}`,
+							}}
+						>
+							<Button
+								size="sm"
+								variant="outline"
+								className="h-9 px-3 rounded-8"
+							>
+								<PiEye className="text-lg" />
+							</Button>
+						</Link>
+						<Button
+							size="sm"
+							className="h-9 px-3 rounded-8"
+						>
+							<PiMapPin className="text-lg" />
+						</Button>
+					</div>
+				),
+			},
+		);
+
+		return nextColumns;
+	}, [isManufacturer, isTransportation, canAssignShipment]);
+
 	const closeAssignDialog = () => {
 		setIsAssignDialogOpen(false);
 		setSelectedDriverId("");
@@ -205,176 +362,16 @@ function ActiveShipments() {
 					</p>
 				</div>
 			) : (
-				<div className="min-h-46 overflow-x-auto">
-					<Table>
-						<TableHeader>
-							<TableRow className="border-b border-(--tertiary-color)/20 hover:bg-transparent">
-								<TableHead className="font-main font-bold text-(--primary-text)">
-									رقم الشحنة
-								</TableHead>
-								<TableHead className="font-main font-bold text-(--primary-text)">
-									المسار
-								</TableHead>
-								<TableHead className="font-main font-bold text-(--primary-text)">
-									الحالة
-								</TableHead>
-								<TableHead className="font-main font-bold text-(--primary-text) text-center">
-									الميزانية
-								</TableHead>
-								<TableHead className="font-main font-bold text-(--primary-text) text-center">
-									العروض
-								</TableHead>
-								{isManufacturer && (
-									<TableHead className="font-main font-bold text-(--primary-text) text-right">
-										أفضل سعر
-									</TableHead>
-								)}
-								{(isTransportation ||
-									isTransportation) && (
-									<TableHead className="font-main font-bold text-(--primary-text) text-right">
-										سعرك
-									</TableHead>
-								)}
-								<TableHead className="font-main font-bold text-(--primary-text) text-right">
-									وقت الحمولة
-								</TableHead>
-								<TableHead className="font-main font-bold text-(--primary-text) text-center">
-									الإجراءات
-								</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{shipments.map((shipment) => {
-								const statusColor =
-									getStatusBadgeColor(
-										shipment.status,
-									);
-								return (
-									<TableRow
-										key={shipment.id}
-										className="border-b border-(--tertiary-color)/10 hover:bg-(--primary-color)/5 transition-colors"
-									>
-										<TableCell className="font-main font-medium text-(--primary-text)">
-											{
-												shipment.shipmentId
-											}
-										</TableCell>
-										<TableCell className="font-main text-(--secondary-text)">
-											<div className="flex items-center gap-2">
-												<span>
-													{
-														shipment.origin.split(
-															"-",
-														)[0]
-													}
-												</span>
-												<span className="text-(--tertiary-color)">
-													←
-												</span>
-												<span>
-													{
-														shipment.destination.split(
-															"-",
-														)[0]
-													}
-												</span>
-											</div>
-										</TableCell>
-										<TableCell>
-											<span
-												className={`text-sm px-3 py-1 rounded-full ${statusColor.bg} ${statusColor.text}`}
-											>
-												{
-													statusColor.label
-												}
-											</span>
-										</TableCell>
-										<TableCell>
-											<span className="text-sm px-3 py-1 rounded-full bg-yellow-500/10 text-yellow-700">
-												{shipment.budgetType ===
-													"OPEN_BUDGET" &&
-													"مفتوحة"}
-												{shipment.budgetType ===
-													"LIMITED_BUDGET" &&
-													"محدودة"}
-											</span>
-										</TableCell>
-										<TableCell className="text-center font-main text-(--primary-text) font-medium">
-											{shipment.offerCount ||
-												0}
-										</TableCell>
-										{isManufacturer && (
-											<TableCell className="text-right font-main font-bold text-(--primary-color)">
-												{shipment.bestPrice ||
-													0}
-											</TableCell>
-										)}
-										{isTransportation && (
-											<TableCell className="text-right font-main font-bold text-(--primary-color)">
-												{shipment
-													.acceptedOffer
-													?.price ||
-													0}{" "}
-												ر.س
-											</TableCell>
-										)}
-										<TableCell className="text-right font-main font-bold text-(--primary-color)">
-											{shipment.ETA}
-										</TableCell>
-										<TableCell className="text-right">
-											<div className="flex items-center justify-start gap-2">
-												{isTransportation &&
-													shipment.status ===
-														"IN_TRANSIT" && (
-														<DeliverButton
-															shipmentId={
-																shipment.id
-															}
-														/>
-													)}
-												{canAssignShipment &&
-													shipment.status ===
-														"IN_PROGRESS" && (
-														<Button
-															size="sm"
-															variant="outline"
-															className="h-9 px-3 rounded-8"
-															onClick={() =>
-																openAssignDialog(
-																	shipment.id,
-																)
-															}
-														>
-															<PiTruck className="text-lg" />
-														</Button>
-													)}
-												<Link
-													to={{
-														pathname: `/dashboard/shipments/${shipment.id}`,
-													}}
-												>
-													<Button
-														size="sm"
-														variant="outline"
-														className="h-9 px-3 rounded-8"
-													>
-														<PiEye className="text-lg" />
-													</Button>
-												</Link>
-												<Button
-													size="sm"
-													className="h-9 px-3 rounded-8"
-												>
-													<PiMapPin className="text-lg" />
-												</Button>
-											</div>
-										</TableCell>
-									</TableRow>
-								);
-							})}
-						</TableBody>
-					</Table>
-				</div>
+				<ReusableDataTable
+					data={shipments}
+					columns={columns}
+					pageSize={5}
+					totalLabel="شحنة"
+					getRowId={(shipment) =>
+						shipment.id || shipment.shipmentId || ""
+					}
+					className="min-h-46"
+				/>
 			)}
 
 			<div className="flex items-center justify-center pt-4">
@@ -401,8 +398,8 @@ function ActiveShipments() {
 						<DialogHeader>
 							<DialogTitle>تعيين شحنة</DialogTitle>
 							<DialogDescription>
-								اختر سائقًا وشاحنة من حسابك الحالي
-								لتعيين هذه الشحنة.
+								اختر سائقًا وشاحنة من حسابك
+								الحالي لتعيين هذه الشحنة.
 							</DialogDescription>
 						</DialogHeader>
 
@@ -424,9 +421,12 @@ function ActiveShipments() {
 										<SelectValue placeholder="اختر سائقًا" />
 									</SelectTrigger>
 									<SelectContent position="popper">
-										{drivers.length > 0 ? (
+										{drivers.length >
+										0 ? (
 											drivers.map(
-												(driver) => (
+												(
+													driver,
+												) => (
 													<SelectItem
 														key={
 															driver.id
@@ -446,7 +446,8 @@ function ActiveShipments() {
 											)
 										) : (
 											<p className="px-2 py-1 text-sm text-(--tertiary-color)">
-												لا توجد سائقين
+												لا توجد
+												سائقين
 												متاحين
 											</p>
 										)}
@@ -471,9 +472,12 @@ function ActiveShipments() {
 										<SelectValue placeholder="اختر شاحنة" />
 									</SelectTrigger>
 									<SelectContent position="popper">
-										{trucks.length > 0 ? (
+										{trucks.length >
+										0 ? (
 											trucks.map(
-												(truck) => (
+												(
+													truck,
+												) => (
 													<SelectItem
 														key={
 															truck.id
@@ -494,7 +498,8 @@ function ActiveShipments() {
 											)
 										) : (
 											<p className="px-2 py-1 text-sm text-(--tertiary-color)">
-												لا توجد شاحنات
+												لا توجد
+												شاحنات
 												متاحة
 											</p>
 										)}

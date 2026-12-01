@@ -21,8 +21,10 @@ import { profileTabs } from "@/shared/data/data";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import CompanyVerificationDialog from "@/components/CompanyVerificationDialog";
+import CompanyVerificationStatusDialog from "@/components/CompanyVerificationStatusDialog";
+import { useCurrentVerificationOrder } from "@/api/hooks/companies/useCurrentVerificationOrder";
 
-const roleConfig: Record<
+const companyTypeConfig: Record<
 	string,
 	{ label: string; color: string; icon: React.ReactNode }
 > = {
@@ -31,13 +33,8 @@ const roleConfig: Record<
 		color: "bg-amber-500",
 		icon: <PiPackage className="w-4 h-4" />,
 	},
-	INDEPENDENT_CARRIER: {
-		label: "سائق شاحنة",
-		color: "bg-emerald-500",
-		icon: <PiTruck className="w-4 h-4" />,
-	},
-	CARRIER_COMPANY: {
-		label: "شركة شحن",
+	TRANSPORTATION: {
+		label: "شركة نقل",
 		color: "bg-blue-600",
 		icon: <PiBuilding className="w-4 h-4" />,
 	},
@@ -64,7 +61,9 @@ function InfoCard({
 		<div className="flex items-start gap-3 p-4 rounded-xl bg-(--bg-color)">
 			<div className="mt-0.5 text-(--primary-color)">{icon}</div>
 			<div>
-				<p className="text-xs text-(--secondary-text)">{label}</p>
+				<p className="text-xs text-(--secondary-text)">
+					{label}
+				</p>
 				<p className="text-sm font-medium text-(--primary-text)">
 					{value}
 				</p>
@@ -75,15 +74,19 @@ function InfoCard({
 
 function Profile() {
 	const { user, isLoading } = useProps();
-	// const navigate = useNavigate();
 	const { t } = useTranslation();
 	const [activeTab, setActiveTab] = useState<string>("public_view");
 	const [isVerificationDialogOpen, setIsVerificationDialogOpen] =
 		useState(false);
+	const [isVerificationStatusOpen, setIsVerificationStatusOpen] =
+		useState(false);
 
-	const role = user?.role || "";
-	const config = roleConfig[role];
-	const isVerified = user?.verify;
+	const companyType = user?.companyType || "";
+	const config = companyTypeConfig[companyType];
+	const isCompanyVerified = user?.companyVerificationStatus === "VERIFIED";
+	const { data: verificationOrderResponse } =
+		useCurrentVerificationOrder(!isCompanyVerified);
+	const currentVerificationOrder = verificationOrderResponse?.data ?? null;
 	const displayName =
 		user?.first_name && user?.last_name
 			? `${user.first_name} ${user.last_name}`
@@ -93,7 +96,7 @@ function Profile() {
 		? new Date(user.createdAt).toLocaleDateString("ar-EG", {
 				year: "numeric",
 				month: "long",
-		})
+			})
 		: null;
 
 	if (isLoading) {
@@ -129,50 +132,71 @@ function Profile() {
 							<div className="flex-1 pt-2 sm:pt-14 w-full">
 								<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-4">
 									<div>
-										<div className="flex items-center flex-wrap gap-3">
+										<div className="flex items-center flex-wrap gap-2">
 											<h1 className="text-2xl sm:text-3xl font-bold text-(--primary-text)">
-												{displayName}
+												{
+													displayName
+												}
 											</h1>
 											{config && (
 												<span
 													className={`inline-flex items-center gap-1.5 rounded-full ${config.color} px-3 py-1.5 text-xs font-semibold text-white`}
 												>
-													{config.icon}
-													{config.label}
+													{
+														config.icon
+													}
+													{
+														config.label
+													}
 												</span>
 											)}
-											{isVerified && (
+											{isCompanyVerified && (
 												<PiCheckCircle className="w-5 h-5 text-emerald-500 shrink-0" />
 											)}
 										</div>
 										<p className="mt-1 text-sm text-(--secondary-text)">
-											@{user?.username}
+											@
+											{
+												user?.username
+											}
 										</p>
 										{user?.bio && (
 											<p className="mt-2 text-sm text-(--primary-text)/70 max-w-lg leading-relaxed">
-												{user.bio}
+												{
+													user.bio
+												}
 											</p>
 										)}
 									</div>
 
 									<div className="flex items-center gap-2 shrink-0">
 										{/* Account Status */}
-										{!isVerified && (
+										{!isCompanyVerified && (
 											<button
 												type="button"
 												onClick={() =>
-													setIsVerificationDialogOpen(true)
+													currentVerificationOrder
+														? setIsVerificationStatusOpen(
+																true,
+															)
+														: setIsVerificationDialogOpen(
+																true,
+															)
 												}
 												className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm shadow-emerald-900/15 transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
 											>
 												<PiShieldCheck className="h-4 w-4" />
-												توثيق الحساب
+												توثيق
+												الحساب
 											</button>
 										)}
-										<Link to={`/profile/${user.username}/edit`}>
+										<Link
+											to={`/profile/${user.username}/edit`}
+										>
 											<button className="inline-flex items-center gap-2 rounded-xl bg-(--primary-color) px-4 h-10 text-sm font-medium text-white duration-300 hover:opacity-90">
 												<PiPencil className="w-4 h-4" />
-												تعديل الملف
+												تعديل
+												الملف
 											</button>
 										</Link>
 										<div className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-(--primary-color) text-(--primary-color) duration-300 hover:bg-(--primary-color) hover:text-white">
@@ -186,12 +210,16 @@ function Profile() {
 						{/* Info Cards Grid */}
 						<div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
 							<InfoCard
-								icon={<PiUser className="w-5 h-5" />}
+								icon={
+									<PiUser className="w-5 h-5" />
+								}
 								label="العمر"
 								value={user?.age}
 							/>
 							<InfoCard
-								icon={<PiPhone className="w-5 h-5" />}
+								icon={
+									<PiPhone className="w-5 h-5" />
+								}
 								label="رقم الهاتف"
 								value={user?.phone}
 							/>
@@ -205,7 +233,7 @@ function Profile() {
 						</div>
 
 						{/* Company Info (for Carrier Company) */}
-						{role === "CARRIER_COMPANY" &&
+						{companyType === "TRANSPORTATION" &&
 							(user?.company_name ||
 								user?.carCount) && (
 								<div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -216,7 +244,8 @@ function Profile() {
 											</div>
 											<div>
 												<p className="text-xs text-(--secondary-text)">
-													اسم الشركة
+													اسم
+													الشركة
 												</p>
 												<p className="text-sm font-medium text-(--primary-text)">
 													{
@@ -233,10 +262,13 @@ function Profile() {
 											</div>
 											<div>
 												<p className="text-xs text-(--secondary-text)">
-													عدد الشاحنات
+													عدد
+													الشاحنات
 												</p>
 												<p className="text-sm font-medium text-(--primary-text)">
-													{user.carCount}
+													{
+														user.carCount
+													}
 												</p>
 											</div>
 										</div>
@@ -281,6 +313,10 @@ function Profile() {
 					</div>
 				</div>
 			</section>
+			<CompanyVerificationStatusDialog
+				isOpen={isVerificationStatusOpen}
+				onClose={() => setIsVerificationStatusOpen(false)}
+			/>
 			<CompanyVerificationDialog
 				isOpen={isVerificationDialogOpen}
 				onClose={() => setIsVerificationDialogOpen(false)}

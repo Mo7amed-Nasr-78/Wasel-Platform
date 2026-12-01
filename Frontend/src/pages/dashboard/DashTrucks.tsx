@@ -269,6 +269,7 @@ function DashTrucks() {
 								: "عرض بطاقات"}
 						</Button>
 						<Button
+							size={"sm"}
 							onClick={() => setIsDialogOpen(true)}
 							className="flex items-center gap-1.5 whitespace-nowrap text-base"
 						>

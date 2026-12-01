@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -7,23 +8,30 @@ import {
 import {
   DocumentType,
   UserRole,
+  VerificationOrderStatus,
   VerificationStatus,
 } from '@prisma/client';
-import type { VerificationDocument } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
 import { PrismaService } from '@/database/prisma/prisma.service';
-import { R2Service } from '@/shared/services/r2/r2.service';
-import { NotificationsService } from '@/jobs/notifications/notifications.service';
+import { randomUUID } from 'node:crypto';
+import { FileUploadService } from '@/jobs/file-upload/file-upload.service';
+import type { UploadFileInput } from '@/jobs/file-upload/file-upload.types';
 import { ReviewVerificationDocumentDto } from './dto/review-verification-document.dto';
 import { buildVerificationOrderFilter } from '@/shared/filters';
 import type { VerificationOrderQueryParams } from '@/shared/filters';
+import { R2Service } from '@/shared/services/r2/r2.service';
+
+type ReplacementUpload = {
+  buffer: Buffer;
+  mimetype: string;
+  originalname: string;
+};
 
 @Injectable()
 export class CompaniesService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly fileUploadService: FileUploadService,
     private readonly r2: R2Service,
-    private readonly notificationsService: NotificationsService,
   ) {}
 
   getCompanies() {
@@ -120,6 +128,116 @@ export class CompaniesService {
     });
   }
 
+  getCurrentVerificationOrder(userId: string) {
+    return this.prisma.verificationOrder.findFirst({
+      where: {
+        company: {
+          userId,
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+      include: {
+        verificationDocuments: {
+          orderBy: {
+            uploadedAt: 'desc',
+          },
+        },
+      },
+    });
+  }
+
+  async replaceRejectedVerificationDocument(
+    userId: string,
+    documentId: string,
+    file: ReplacementUpload,
+  ) {
+    if (!file) {
+      throw new BadRequestException('A replacement document is required');
+    }
+
+    const document = await this.prisma.verificationDocument.findUnique({
+      where: {
+        id: documentId,
+      },
+      include: {
+        company: {
+          select: {
+            id: true,
+            userId: true,
+          },
+        },
+      },
+    });
+
+    if (!document) {
+      throw new NotFoundException('Verification document not found');
+    }
+
+    if (document.company.userId !== userId) {
+      throw new ForbiddenException(
+        'You cannot replace this verification document',
+      );
+    }
+
+    if (document.status !== VerificationStatus.REJECTED) {
+      throw new BadRequestException(
+        'Only rejected verification documents can be replaced',
+      );
+    }
+
+    const oldKey = this.getR2KeyFromUrl(document.fileUrl);
+    const extension = file.originalname.split('.').pop();
+    const newKey = `companies/${document.companyId}/verification-orders/${document.verificationOrderId}/${document.documentType}-${randomUUID()}${extension ? `.${extension}` : ''}`;
+
+    const newUrl = await this.r2.uploadFile(file, newKey);
+
+    let updatedDocument;
+
+    try {
+      updatedDocument = await this.prisma.$transaction(async (transaction) => {
+        const updated = await transaction.verificationDocument.update({
+          where: {
+            id: document.id,
+          },
+          data: {
+            fileUrl: newUrl,
+            status: VerificationStatus.PENDING,
+            rejectionReason: null,
+            verifiedAt: null,
+            uploadedAt: new Date(),
+          },
+        });
+
+        await transaction.verificationOrder.update({
+          where: {
+            id: document.verificationOrderId,
+          },
+          data: {
+            status: VerificationOrderStatus.PENDING,
+          },
+        });
+
+        return updated;
+      });
+    } catch (error) {
+      await this.r2.deleteFile(newKey);
+      throw error;
+    }
+
+    await this.r2.deleteFile(oldKey);
+    return updatedDocument;
+  }
+
+  private getR2KeyFromUrl(url: string): string {
+    try {
+      return new URL(url).pathname.replace(/^\/+/, '');
+    } catch {
+      throw new BadRequestException('Invalid verification document file URL');
+    }
+  }
+
   async reviewVerificationDocument(
     documentId: string,
     dto: ReviewVerificationDocumentDto,
@@ -157,12 +275,11 @@ export class CompaniesService {
     userId: string,
     files: Partial<Record<DocumentType, Express.Multer.File[]>>,
   ) {
-    const documentFiles = Object.values(DocumentType).flatMap(
-      (documentType) =>
-        (files?.[documentType] ?? []).map((file) => ({
-          documentType,
-          file,
-        })),
+    const documentFiles = Object.values(DocumentType).flatMap((documentType) =>
+      (files?.[documentType] ?? []).map((file) => ({
+        documentType,
+        file,
+      })),
     );
 
     if (documentFiles.length === 0) {
@@ -192,101 +309,39 @@ export class CompaniesService {
       );
     }
 
-    const order = await this.prisma.verificationOrder.create({
+    const verificationOrderId = randomUUID();
+    const folder = `companies/${company.id}/verification-orders/${verificationOrderId}`;
+    const documentUploads = documentFiles.map(({ documentType, file }) => ({
+      documentType,
+      file,
+      key: randomUUID(),
+    }));
+    const uploadFiles: UploadFileInput[] = documentUploads.map(
+      ({ documentType, file, key }) => ({
+        file,
+        type: documentType,
+        folder,
+        key,
+      }),
+    );
+    const job = await this.fileUploadService.enqueueUploads(uploadFiles, {
+      handler: 'company-verification-documents',
       data: {
         companyId: company.id,
-      },
-      select: {
-        id: true,
+        companyName: company.companyName,
+        verificationOrderId,
+        adminUserIds: adminUsers.map((admin) => admin.id),
+        files: documentUploads.map(({ documentType, key }) => ({
+          documentType,
+          key,
+        })),
       },
     });
 
-    const uploadedKeys: string[] = [];
-    let documents: VerificationDocument[];
-
-    try {
-      const documentsToCreate: {
-        companyId: string;
-        verificationOrderId: string;
-        documentType: DocumentType;
-        fileUrl: string;
-      }[] = [];
-
-      for (const { documentType, file } of documentFiles) {
-        const key = `companies/${company.id}/verification-orders/${order.id}/${documentType}/${randomUUID()}`;
-        const fileUrl = await this.r2.uploadFile(file, key);
-        uploadedKeys.push(key);
-
-        documentsToCreate.push({
-          companyId: company.id,
-          verificationOrderId: order.id,
-          documentType,
-          fileUrl,
-        });
-      }
-
-      console.log(documentsToCreate);
-
-      documents = await this.prisma.$transaction(
-        documentsToCreate.map((data) =>
-          this.prisma.verificationDocument.create({
-            data: {
-              documentType: data.documentType,
-              fileUrl: data.fileUrl,
-              company: {
-                connect: {
-                  id: data.companyId
-                }
-              },
-              verificationOrder: {
-                connect: {
-                  id: data.verificationOrderId
-                }
-              }
-            }
-          }),
-        ),
-      );
-    } catch (error) {
-      const cleanupResults = await Promise.allSettled(
-        [
-          ...uploadedKeys.map((key) => this.r2.deleteFile(key)),
-          this.prisma.verificationOrder.delete({
-            where: {
-              id: order.id,
-            },
-          }),
-        ],
-      );
-      const cleanupErrors = cleanupResults
-        .filter((result) => result.status === 'rejected')
-        .map((result) => result.reason);
-
-      if (cleanupErrors.length > 0) {
-        throw new AggregateError(
-          [error, ...cleanupErrors],
-          'Failed to create verification order and clean up related data',
-        );
-      }
-
-      throw error;
-    }
-
-    await Promise.all(
-      adminUsers.map((admin) =>
-        this.notificationsService.sendNotificationToUser(admin.id, {
-          title: 'New company verification request',
-          message: `${company.companyName ?? 'A company'} submitted documents for verification.`,
-          type: 'COMPANY_VERIFICATION_ORDER_CREATED',
-          verificationOrderId: order.id,
-          companyId: company.id,
-        }),
-      ),
-    );
-
     return {
-      verificationOrderId: order.id,
-      documents,
+      verificationOrderId,
+      jobId: job.id,
+      status: 'PROCESSING',
     };
   }
 

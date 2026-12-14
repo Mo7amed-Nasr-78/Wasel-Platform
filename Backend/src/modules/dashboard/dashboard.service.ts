@@ -25,7 +25,9 @@ export class DashboardService {
 
             const activeShipments = await this.prismaService.shipment.count({
                 where: {
-                    status: CompanyType.TRANSPORTATION.includes(companyType)? ShipmentStatus.IN_PROGRESS : ShipmentStatus.PENDING,
+                    status: CompanyType.TRANSPORTATION.includes(companyType)
+                        ? { in: [ShipmentStatus.IN_PROGRESS, ShipmentStatus.IN_TRANSIT, ShipmentStatus.DELIVERY_REQUESTED] }
+                        : { in: [ShipmentStatus.PENDING, ShipmentStatus.DELIVERY_REQUESTED] },
                     company: {
                         userId
                     }, 
@@ -66,7 +68,7 @@ export class DashboardService {
             const activeShipments = await this.prismaService.shipment.count({
                 where: {
                     status: {
-                        in: [ShipmentStatus.PENDING, ShipmentStatus.IN_PROGRESS, ShipmentStatus.IN_TRANSIT]
+                        in: [ShipmentStatus.PENDING, ShipmentStatus.IN_PROGRESS, ShipmentStatus.IN_TRANSIT, ShipmentStatus.DELIVERY_REQUESTED]
                     }
                 }
             });

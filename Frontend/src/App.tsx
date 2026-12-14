@@ -37,6 +37,7 @@ import DashInvoices from "./pages/dashboard/DashInvoices";
 import DashNotifications from "./pages/dashboard/DashNotifications";
 import DashVerificationOrders from "./pages/dashboard/DashVerificationOrders";
 import DashTracking from "./pages/dashboard/DashTracking";
+import DashDeliveryRequests from "./pages/dashboard/DashDeliveryRequests";
 import ProfileEdit from "./pages/ProfileEdit";
 import { useCurrentUser } from "./api/hooks/user/useCurrentUser";
 import HasAccess from "./components/HasAccess";
@@ -136,6 +137,11 @@ const dashboardRoutes = [
 		path: "verification-orders",
 		element: <DashVerificationOrders />,
 		permissions: ["view:verificationOrders"],
+	},
+	{
+		path: "delivery-requests",
+		element: <DashDeliveryRequests />,
+		permissions: ["confirm:shipment-delivery"],
 	},
 	{
 		path: "notifications",

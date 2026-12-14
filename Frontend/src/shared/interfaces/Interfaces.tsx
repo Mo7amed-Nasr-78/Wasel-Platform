@@ -262,7 +262,7 @@ export interface Truck {
 	truck_front: string;
 	truck_type: string;
 	truck_model: string;
-	status: "AVAILABLE" | "INACTIVE" | "MAINTENANCE";
+	status: "AVAILABLE" | "IN_WORK" | "IN_MAINTENANCE" | "OUT";
 	verificationStatus: "PENDING" | "VERIFIED";
 	createdAt: string;
 	updatedAt: string;

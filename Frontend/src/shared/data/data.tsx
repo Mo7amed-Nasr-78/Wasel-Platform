@@ -163,6 +163,12 @@ export const sidebarItems = [
 		permissions: ["view:verificationOrders"],
 	},
 	{
+		name: "طلبات تأكيد التسليم",
+		icon: PiClock,
+		path: "delivery-requests",
+		permissions: ["confirm:shipment-delivery"],
+	},
+	{
 		name: "الحمولات",
 		icon: PiShippingContainer,
 		path: "shipments",
@@ -223,7 +229,7 @@ export const statItems = [
 		key: "totalSpent",
 		title: "total spent",
 		icon: PiWallet,
-		permissions: ["view:wallet-transactions"],
+		permissions: ["view:wallet-spending"],
 	},
 	{
 		key: "activeShipments",

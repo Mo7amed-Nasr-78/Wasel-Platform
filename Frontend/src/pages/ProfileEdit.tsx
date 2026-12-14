@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import Main from "@/components/Main";
 import Loader from "@/components/Loader";
 import FileUploadField from "@/components/FileUploadField";
+import ProfilePictureCropDialog from "@/components/ProfilePictureCropDialog";
 import { useProps } from "@/components/PropsProvider";
 import { useUpdateUser } from "@/api/hooks/user/useUpdateUser";
 import { Button } from "@/components/ui/button";
@@ -13,10 +14,28 @@ import {
 	PiCaretLeft,
 	PiShieldCheck,
 	PiArrowSquareOut,
+	PiCalendarBlank,
 } from "react-icons/pi";
 import { useNavigate } from "react-router-dom";
 import type { ProfileEditFormState } from "@/shared/types/Types";
 import { useCurrentVerificationOrder } from "@/api/hooks/companies/useCurrentVerificationOrder";
+import toast from "react-hot-toast";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import dayjs from "dayjs";
+import "dayjs/locale/ar";
+import { ar } from "date-fns/locale";
 
 const verificationStatusLabels: Record<string, string> = {
 	PENDING: "قيد المراجعة",
@@ -50,6 +69,22 @@ export default function ProfileEdit() {
 		gender: "",
 		picture: null,
 	});
+	const [pictureToCrop, setPictureToCrop] = useState<File | null>(null);
+	const [isBirthDatePickerOpen, setIsBirthDatePickerOpen] = useState(false);
+	const [picturePreviewUrl, setPicturePreviewUrl] = useState<string | null>(
+		null,
+	);
+
+	useEffect(() => {
+		if (!formState.picture) {
+			setPicturePreviewUrl(null);
+			return;
+		}
+
+		const url = URL.createObjectURL(formState.picture);
+		setPicturePreviewUrl(url);
+		return () => URL.revokeObjectURL(url);
+	}, [formState.picture]);
 
 	useEffect(() => {
 		if (!user) return;
@@ -73,9 +108,20 @@ export default function ProfileEdit() {
 		setFormState((prev) => ({ ...prev, [name]: value }));
 	};
 
+	const selectedBirthDate =
+		formState.dateOfBirth && dayjs(formState.dateOfBirth).isValid()
+			? dayjs(formState.dateOfBirth).toDate()
+			: undefined;
+
 	const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0] ?? null;
-		setFormState((prev) => ({ ...prev, [e.target.name]: file }));
+		e.target.value = "";
+		if (!file) return;
+		if (!file.type.startsWith("image/")) {
+			toast.error("يرجى اختيار ملف صورة صالح.");
+			return;
+		}
+		setPictureToCrop(file);
 	};
 
 	const verificationOrder = verificationOrderResponse?.data ?? null;
@@ -103,6 +149,11 @@ export default function ProfileEdit() {
 		updateUser(formData);
 	};
 
+	const handleApplyPictureCrop = (file: File) => {
+		setFormState((prev) => ({ ...prev, picture: file }));
+		setPictureToCrop(null);
+	};
+
 	if (isLoading) {
 		return <Loader />;
 	}
@@ -123,6 +174,11 @@ export default function ProfileEdit() {
 
 	return (
 		<Main>
+			<ProfilePictureCropDialog
+				file={pictureToCrop}
+				onClose={() => setPictureToCrop(null)}
+				onApply={handleApplyPictureCrop}
+			/>
 			<section className="container flex flex-col gap-6 mx-auto px-4 sm:px-0 min-h-screen pt-28 mb-24">
 				{/* Header */}
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -223,19 +279,33 @@ export default function ProfileEdit() {
 									/>
 								</div>
 								<div>
-									<label className="mb-1.5 block text-sm font-medium text-(--primary-text)">
+									<label
+										htmlFor="gender"
+										className="mb-1.5 block text-sm font-medium text-(--primary-text)"
+									>
 										الجنس
 									</label>
-									<Input
-										name="gender"
-										value={
-											formState.gender
+									<Select
+										value={formState.gender}
+										onValueChange={(gender) =>
+											setFormState((prev) => ({
+												...prev,
+												gender,
+											}))
 										}
-										onChange={
-											handleChange
-										}
-										placeholder="ذكر أو أنثى"
-									/>
+										dir="rtl"
+									>
+										<SelectTrigger
+											id="gender"
+											className="h-10 w-full rounded-md border border-(--tertiary-color) bg-transparent font-main text-(--primary-text)"
+										>
+											<SelectValue placeholder="اختر الجنس" />
+										</SelectTrigger>
+										<SelectContent className="font-main">
+											<SelectItem value="ذكر">ذكر</SelectItem>
+											<SelectItem value="أنثي">أنثي</SelectItem>
+										</SelectContent>
+									</Select>
 								</div>
 								<div>
 									<label className="mb-1.5 block text-sm font-medium text-(--primary-text)">
@@ -253,19 +323,58 @@ export default function ProfileEdit() {
 									/>
 								</div>
 								<div>
-									<label className="mb-1.5 block text-sm font-medium text-(--primary-text)">
+									<label
+										htmlFor="dateOfBirth"
+										className="mb-1.5 block text-sm font-medium text-(--primary-text)"
+									>
 										تاريخ الميلاد
 									</label>
-									<Input
-										type="date"
-										name="dateOfBirth"
-										value={
-											formState.dateOfBirth
-										}
-										onChange={
-											handleChange
-										}
-									/>
+									<Popover
+										open={isBirthDatePickerOpen}
+										onOpenChange={setIsBirthDatePickerOpen}
+									>
+										<PopoverTrigger
+											id="dateOfBirth"
+											className="flex h-10 w-full items-center justify-between rounded-md border border-(--tertiary-color) bg-transparent px-3 text-sm text-(--primary-text) shadow-xs transition-colors hover:bg-(--bg-color)/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--primary-color)/30"
+										>
+											<span
+												className={
+													formState.dateOfBirth
+														? "text-(--primary-text)"
+														: "text-muted-foreground"
+												}
+											>
+												{selectedBirthDate
+													? dayjs(selectedBirthDate)
+															.locale("ar")
+															.format("DD MMMM YYYY")
+													: "اختر تاريخ الميلاد"}
+											</span>
+											<PiCalendarBlank className="h-4 w-4 text-(--secondary-text)" />
+										</PopoverTrigger>
+										<PopoverContent
+											align="start"
+											className="w-auto p-0"
+										>
+											<Calendar
+												mode="single"
+												selected={selectedBirthDate}
+												onSelect={(date) => {
+													setFormState((prev) => ({
+														...prev,
+														dateOfBirth: date
+															? dayjs(date).format(
+																	"YYYY-MM-DD",
+																)
+															: "",
+													}));
+													setIsBirthDatePickerOpen(false);
+												}}
+												locale={ar}
+												dir="rtl"
+											/>
+										</PopoverContent>
+									</Popover>
 								</div>
 							</div>
 						</div>
@@ -503,12 +612,9 @@ export default function ProfileEdit() {
 							<div className="mt-4 flex items-center gap-4 rounded-xl border border-(--tertiary-color)/60 bg-(--bg-color) p-3">
 								<img
 									src={
-										formState.picture
-											? URL.createObjectURL(
-													formState.picture,
-												)
-											: user.picture ||
-												"https://via.placeholder.com/120x120?text=Avatar"
+										picturePreviewUrl ||
+										user.picture ||
+										"https://via.placeholder.com/120x120?text=Avatar"
 									}
 									alt={user.username}
 									className="h-24 w-24 shrink-0 rounded-2xl object-cover"

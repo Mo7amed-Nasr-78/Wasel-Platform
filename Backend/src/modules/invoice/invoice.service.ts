@@ -1,4 +1,9 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common';
 import { Invoice, InvoiceStatus } from '@prisma/client';
 import { PrismaService } from '@/database/prisma/prisma.service';
 import { CreateInvoiceDTO } from './dto/create-invoice.dto';
@@ -91,6 +96,16 @@ export class InvoiceService {
       throw new HttpException('Invoice not found', HttpStatus.NO_CONTENT);
     }
 
+    if (
+      invoice.status !== InvoiceStatus.PENDING ||
+      status === InvoiceStatus.PAID ||
+      status === InvoiceStatus.RELEASED
+    ) {
+      throw new ConflictException(
+        'Invoice payment status is managed by shipment settlement',
+      );
+    }
+
     const updateInvoice = await this.prisma.invoice.update({
       where: {
         id: invoiceId,
@@ -123,6 +138,10 @@ export class InvoiceService {
 
     if (!invoice) {
       throw new HttpException('Invoice not found', HttpStatus.NO_CONTENT);
+    }
+
+    if (invoice.status !== InvoiceStatus.PENDING) {
+      throw new ConflictException('Settled invoices cannot be deleted');
     }
 
     const deleteInvoice = await this.prisma.invoice.delete({

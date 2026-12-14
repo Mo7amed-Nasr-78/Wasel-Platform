@@ -99,6 +99,7 @@ const transactionColumns: ColumnDef<Transaction>[] = [
 		header: "المبلغ",
 		cell: ({ row }) => {
 			const isCredit = CREDIT_TYPES.has(row.original.type);
+			const amount = Math.abs(Number(row.original.amount));
 
 			return (
 				<span
@@ -107,7 +108,7 @@ const transactionColumns: ColumnDef<Transaction>[] = [
 					}`}
 				>
 					{isCredit ? "+" : "-"}
-					{Number(row.original.amount).toLocaleString()} ر.س
+					{amount.toLocaleString()} ر.س
 				</span>
 			);
 		},
@@ -137,7 +138,7 @@ function DashBalance() {
 	const { data: balanceData, isLoading, error } = useBalance();
 	const { data: transactionsData } = useTransactions();
 
-	const balance = balanceData?.data?.data?.balance || {
+	const balance = balanceData?.data?.balance || {
 		total: 0,
 		pending: 0,
 		available: 0,

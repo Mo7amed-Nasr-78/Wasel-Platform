@@ -1,9 +1,3 @@
-import {
-    PiWallet,
-    PiClock,
-    PiPath,
-    PiCheckCircle
-} from "react-icons/pi";
 import Can from "@/components/Can";
 import { useTranslation } from "react-i18next";
 import { useStats } from "@/api/hooks/dashboard/useStats";

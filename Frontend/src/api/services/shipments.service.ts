@@ -1,5 +1,10 @@
 import { privateHttpClient } from "../client/HttpClient";
 
+export interface CreateDeliveryRequestPayload {
+	note?: string;
+	proofUrl?: string;
+}
+
 class ShipmentsService {
 	getShipment(id: string | undefined) {
 		return privateHttpClient.get(`/shipments/${id}`);
@@ -35,8 +40,14 @@ class ShipmentsService {
 		return privateHttpClient.post(`/shipments/${id}/assign`, data);
 	}
 
-	deliverShipment(id: string | undefined, data?: Record<string, unknown>) {
-		return privateHttpClient.patch(`/shipments/${id}/deliver`, data);
+	requestDelivery(
+		id: string,
+		data: CreateDeliveryRequestPayload,
+	) {
+		return privateHttpClient.post(
+			`/shipments/${id}/delivery-request/`,
+			data,
+		);
 	}
 }
 

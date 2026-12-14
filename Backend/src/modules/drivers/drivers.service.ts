@@ -72,11 +72,11 @@ export class DriversService {
     if (CompanyType.TRANSPORTATION.includes(companyType) && UserRole.COMPANY_OWNER.includes(role)) {
       const drivers = await this.prisma.driver.findMany({
         where: {
-          ...(status ? { status: status.toUpperCase() as DriverStatus } : {}),
+          ...(status ? { status: status.toUpperCase().trim() as DriverStatus } : {}),
           ...(verificationStatus
             ? {
                 verificationStatus:
-                  verificationStatus.toUpperCase() as VerificationStatus,
+                  verificationStatus.toUpperCase().trim() as VerificationStatus,
               }
             : {}),
           company: {

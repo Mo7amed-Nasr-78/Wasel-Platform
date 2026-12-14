@@ -10,6 +10,11 @@ import { JwtService } from '@nestjs/jwt';
 @Module({
   imports: [NotificationsModule, PermissionsModule],
   controllers: [ShipmentsController],
-  providers: [ShipmentsService, PrismaService, R2Service, JwtService],
+  providers: [
+    ShipmentsService,
+    PrismaService,
+    R2Service,
+    JwtService,
+  ],
 })
 export class ShipmentsModule {}

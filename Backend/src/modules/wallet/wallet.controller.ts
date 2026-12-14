@@ -11,6 +11,9 @@ import {
 } from '@nestjs/common';
 import { WalletService } from './wallet.service';
 import { AuthGuard } from '@/common/guards/jwtAuth.guard';
+import { Permission } from '../permissions/permissions.constants';
+import { RequirePermission } from '../permissions/require-permission.decorator';
+import { RequirePermissionGuard } from '../permissions/require-permission.guard';
 
 @Controller('wallet')
 export class WalletController {
@@ -19,12 +22,7 @@ export class WalletController {
   @UseGuards(AuthGuard)
   @Get('balance')
   async getBalance(@Req() req) {
-    const balance = await this.walletService.getBalance(req.user.sub);
-    return {
-      statusCode: HttpStatus.OK,
-      message: 'Balance retrieved',
-      data: { balance },
-    };
+    return await this.walletService.getBalance(req.user.sub);
   }
 
   @UseGuards(AuthGuard)
@@ -120,6 +118,28 @@ export class WalletController {
       statusCode: HttpStatus.OK,
       message: 'Account link generated',
       data: result,
+    };
+  }
+
+  @UseGuards(AuthGuard, RequirePermissionGuard)
+  @RequirePermission(Permission.RELEASE_CARRIER_PAYOUTS)
+  @Get('pending-payouts')
+  async getPendingCarrierPayouts() {
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Pending carrier payouts retrieved',
+      data: await this.walletService.getPendingCarrierPayouts(),
+    };
+  }
+
+  @UseGuards(AuthGuard, RequirePermissionGuard)
+  @RequirePermission(Permission.RELEASE_CARRIER_PAYOUTS)
+  @Post('payouts/:invoiceId/release')
+  async releaseCarrierPayout(@Param('invoiceId') invoiceId: string) {
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Carrier payout released',
+      data: await this.walletService.releaseCarrierPayout(invoiceId),
     };
   }
 

@@ -7,6 +7,8 @@ export enum Permission {
   UPDATE_SHIPMENTS = 'update:shipments',
   DELETE_SHIPMENTS = 'delete:shipments',
   DELIVER_SHIPMENTS = 'deliver:shipments',
+  CONFIRM_SHIPMENT_DELIVERY = 'confirm:shipment-delivery',
+  RELEASE_CARRIER_PAYOUTS = 'release:carrier-payouts',
   TRACK_SHIPMENTS = 'track:shipments',
   ASSIGN_SHIPMENTS = 'assign:shipments',
 
@@ -101,6 +103,7 @@ const MANUFACTURER: Permission[] = [
   Permission.VIEW_DETAILED_OFFERS,
   Permission.ACCEPT_OFFERS,
   Permission.REJECT_OFFERS,
+  Permission.CONFIRM_SHIPMENT_DELIVERY,
   Permission.VIEW_RECENT_OFFERS,
   Permission.CREATE_ADDRESSES,
   Permission.VIEW_ADDRESSES,

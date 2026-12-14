@@ -28,13 +28,21 @@ function PaymentDialog({ isOpen, onClose }: PaymentDialogProps) {
 	const [currency, setCurrency] = useState("USD");
 	const [clientSecret, setClientSecret] = useState("");
 	const [errorMessage, setErrorMessage] = useState("");
+	const [serverTotalAmount, setServerTotalAmount] = useState<number | null>(
+		null,
+	);
 
-	const numericAmount = parseFloat(amount) || 0;
-	const stripeFee = numericAmount * STRIPE_FEE_RATE + STRIPE_FEE_FIXED;
-	const total = numericAmount + stripeFee;
+	const enteredAmount = parseFloat(amount) || 0;
+	const netAmountInCents = Math.round(enteredAmount * 100);
+	const numericAmount = netAmountInCents / 100;
+	const stripeFeeInCents =
+		Math.round(netAmountInCents * STRIPE_FEE_RATE) +
+		Math.round(STRIPE_FEE_FIXED * 100);
+	const stripeFee = stripeFeeInCents / 100;
+	const total = (netAmountInCents + stripeFeeInCents) / 100;
 
 	const handleTopUp = () => {
-		if (!numericAmount) return;
+		if (numericAmount <= 0) return;
 		topUp(
 			{ amount: numericAmount, currency },
 			{
@@ -44,6 +52,18 @@ function PaymentDialog({ isOpen, onClose }: PaymentDialogProps) {
 						body?.data?.clientSecret ||
 						body?.clientSecret;
 					if (secret) {
+						const returnedTotalAmount = Number(
+							body?.data?.totalAmount ??
+								body?.totalAmount,
+						);
+						if (
+							Number.isFinite(returnedTotalAmount) &&
+							returnedTotalAmount > 0
+						) {
+							setServerTotalAmount(
+								returnedTotalAmount,
+							);
+						}
 						setClientSecret(secret);
 						setStep("stripe");
 					} else {
@@ -78,6 +98,7 @@ function PaymentDialog({ isOpen, onClose }: PaymentDialogProps) {
 		setCurrency("USD");
 		setClientSecret("");
 		setErrorMessage("");
+		setServerTotalAmount(null);
 		onClose();
 	};
 
@@ -85,6 +106,7 @@ function PaymentDialog({ isOpen, onClose }: PaymentDialogProps) {
 		setStep("form");
 		setClientSecret("");
 		setErrorMessage("");
+		setServerTotalAmount(null);
 	};
 
 	return (
@@ -115,6 +137,8 @@ function PaymentDialog({ isOpen, onClose }: PaymentDialogProps) {
 								<Input
 									type="number"
 									placeholder="0.00"
+									min="0.01"
+									step="0.01"
 									value={amount}
 									onChange={(e) =>
 										setAmount(
@@ -182,7 +206,7 @@ function PaymentDialog({ isOpen, onClose }: PaymentDialogProps) {
 							<div className="rounded-lg bg-(--bg-color) border border-(--tertiary-color)/30 p-4 space-y-2">
 								<div className="flex justify-between text-sm">
 									<span className="text-(--secondary-text)">
-										المبلغ
+										المبلغ المضاف للمحفظة
 									</span>
 									<span className="font-medium text-(--primary-text)">
 										{numericAmount.toLocaleString(
@@ -199,12 +223,12 @@ function PaymentDialog({ isOpen, onClose }: PaymentDialogProps) {
 										رسوم المعالجة
 										(2.9% + 0.30)
 									</span>
-									<span className="font-medium text-red-500">
-										-
+									<span className="font-medium text-(--secondary-text)">
 										{stripeFee.toLocaleString(
 											"en-US",
 											{
 												minimumFractionDigits: 2,
+												maximumFractionDigits: 2,
 											},
 										)}{" "}
 										{currency}
@@ -212,7 +236,7 @@ function PaymentDialog({ isOpen, onClose }: PaymentDialogProps) {
 								</div>
 								<div className="border-t border-(--tertiary-color)/30 pt-2 flex justify-between text-sm font-semibold">
 									<span className="text-(--primary-text)">
-										الإجمالي
+										الإجمالي المطلوب دفعه
 									</span>
 									<span className="text-(--primary-color)">
 										{total.toLocaleString(
@@ -238,7 +262,7 @@ function PaymentDialog({ isOpen, onClose }: PaymentDialogProps) {
 							<Button
 								onClick={handleTopUp}
 								disabled={
-									!numericAmount ||
+									numericAmount <= 0 ||
 									isTopUpPending
 								}
 								className="flex-1"
@@ -256,7 +280,7 @@ function PaymentDialog({ isOpen, onClose }: PaymentDialogProps) {
 					<div className="mt-2">
 						<StripePaymentForm
 							clientSecret={clientSecret}
-							amount={numericAmount}
+							amount={serverTotalAmount ?? total}
 							currency={currency}
 							onSuccess={handlePaymentSuccess}
 							onError={handlePaymentError}

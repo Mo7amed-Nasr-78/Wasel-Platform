@@ -19,10 +19,10 @@ import { useUserShipments } from "@/api/hooks/user/useUserShipments";
 import { isAxiosError } from "axios";
 import { useNotification } from "@/components/NotificationContext";
 import { useProps } from "@/components/PropsProvider";
-import { useDeliverShipment } from "@/api/hooks/shipments/useDeliverShipment";
 import { shipmentFilters } from "@/pages/dashboard/config/filters";
 import { ReusableFilters } from "./filters/ReusableFilters";
 import { ReusableDataTable } from "./ReusableDataTable";
+import DeliveryRequestDialog from "./DeliveryRequestDialog";
 
 dayjs.locale("ar");
 
@@ -31,20 +31,20 @@ function ActionsCell({ row }: { row: Row<Shipment> }) {
 	const shipment = row.original;
 	const isCarrierCompany = user?.role === "CARRIER_COMPANY";
 	const canDeliver = isCarrierCompany && shipment.status === "IN_TRANSIT";
-	const { mutate: deliverShipment, isPending } = useDeliverShipment(shipment.id);
 
 	if (!canDeliver) return null;
 
 	return (
-		<Button
-			size="sm"
-			onClick={() => deliverShipment()}
-			disabled={isPending}
-			className="font-main gap-1.5"
-		>
-			<PiCheckCircle className="text-base" />
-			{isPending ? "..." : "تسليم"}
-		</Button>
+		<DeliveryRequestDialog shipmentId={shipment.id}>
+			<Button
+				size="sm"
+				className="font-main gap-1.5"
+				disabled={!shipment.id}
+			>
+				<PiCheckCircle className="text-base" />
+				تسليم
+			</Button>
+		</DeliveryRequestDialog>
 	);
 }
 

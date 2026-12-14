@@ -46,7 +46,7 @@ function DashTrucks() {
 		},
 		{
 			label: "صيانة",
-			value: trucks.filter((truck) => truck.status === "MAINTENANCE")
+			value: trucks.filter((truck) => truck.status === "IN_MAINTENANCE")
 				.length,
 			icon: PiWrench,
 			iconClass: "bg-orange-100 text-orange-600",
@@ -110,7 +110,7 @@ function DashTrucks() {
 					const className =
 						status === "AVAILABLE"
 							? "bg-green-100 text-green-700"
-							: status === "MAINTENANCE"
+							: status === "IN_MAINTENANCE"
 								? "bg-orange-100 text-orange-700"
 								: "bg-gray-100 text-gray-700";
 
@@ -120,7 +120,7 @@ function DashTrucks() {
 						>
 							{status === "AVAILABLE"
 								? "متاح"
-								: status === "MAINTENANCE"
+								: status === "IN_MAINTENANCE"
 									? "صيانة"
 									: "غير متاح"}
 						</span>

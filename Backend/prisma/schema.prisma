@@ -23,10 +23,17 @@ enum ShipmentStatus {
   PENDING
   IN_PROGRESS
   IN_TRANSIT
+  DELIVERY_REQUESTED
   DELAYED
   DELIVERED
   CANCELLED
   SUSPENDED
+}
+
+enum DeliveryRequestStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
 }
 
 enum OfferStatus {
@@ -235,6 +242,7 @@ model User {
   company       Company?        @relation("UserCompany")
   authProviders authProviders[]
   wallet        Wallet?
+  deliveryRequestsAsOwner DeliveryRequest[] @relation("DeliveryRequestOwner")
 }
 
 model Shipment {
@@ -293,6 +301,7 @@ model Shipment {
   attachments      ShipmentAttachment[]
   offers           Offer[]              @relation("ShipmentOffers")
   invoice          Invoice?
+  deliveryRequests DeliveryRequest[]
   shipmentPayments ShipmentPayment[]    @relation("ShipmentPayments")
   acceptedOffer    Offer?               @relation("AcceptedOffer", fields: [acceptedOfferId], references: [id])
   companyId        String
@@ -301,6 +310,28 @@ model Shipment {
   assignedDriver   Driver?              @relation("ShipmentAssignedDriver", fields: [assignedDriverId], references: [id])
   assignedTruckId  String?
   assignedTruck    Truck?               @relation("ShipmentAssignedTruck", fields: [assignedTruckId], references: [id])
+}
+
+model DeliveryRequest {
+  id                 String               @id @default(uuid())
+  shipmentId         String
+  driverId           String
+  ownerId            String
+  status             DeliveryRequestStatus @default(PENDING)
+  proofUrl           String?              @db.LongText
+  note               String?              @db.Text
+  rejectReason       String?              @db.Text
+  requestedAt        DateTime             @default(now())
+  reviewedAt         DateTime?
+  pendingShipmentId  String?              @unique
+
+  shipment    Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  driver      Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  owner       User     @relation("DeliveryRequestOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([shipmentId, status])
+  @@index([ownerId, status])
 }
 
 model ShipmentAttachment {
@@ -415,6 +446,7 @@ model Driver {
   companyId         String
   company           Company     @relation("CompanyDrivers", fields: [companyId], references: [id])
   assignedShipments Shipment[]  @relation("ShipmentAssignedDriver")
+  deliveryRequests  DeliveryRequest[]
   vacations         Vacations[] @relation("DriverVacations")
 
   @@index([id])
@@ -450,6 +482,7 @@ model Invoice {
 
   status        InvoiceStatus @default(PENDING)
   paymentMethod String?
+  stripeTransferId String? @unique
 
   issuedAt   DateTime  @default(now())
   paidAt     DateTime?
@@ -461,10 +494,12 @@ model Invoice {
 
 // Wallet and Payment Models
 model Wallet {
-  id        String   @id @default(uuid())
-  balance   Decimal  @default(0) @db.Decimal(19, 4)
-  currency  String   @default("USD")
-  updatedAt DateTime @updatedAt
+  id              String   @id @default(uuid())
+  balance         Decimal  @default(0) @db.Decimal(19, 4)
+  availableBalance Decimal @default(0) @db.Decimal(19, 4)
+  pendingBalance  Decimal  @default(0) @db.Decimal(19, 4)
+  currency        String   @default("USD")
+  updatedAt       DateTime @updatedAt
 
   // Relations
   userId           String            @unique
@@ -492,6 +527,8 @@ model Transaction {
   walletId        String
   wallet          Wallet           @relation(fields: [walletId], references: [id], onDelete: Cascade)
   shipmentPayment ShipmentPayment? @relation("ShipmentPaymentTransaction")
+  deliveryRequestId String?
+  deliveryRequest   DeliveryRequest? @relation(fields: [deliveryRequestId], references: [id], onDelete: SetNull)
 
   @@index([walletId])
   @@index([createdAt])

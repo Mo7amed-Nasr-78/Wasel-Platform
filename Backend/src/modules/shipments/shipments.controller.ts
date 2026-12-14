@@ -7,7 +7,6 @@ import {
   Param,
   Delete,
   UseGuards,
-  HttpStatus,
   Request,
   UseInterceptors,
   UploadedFiles,
@@ -91,14 +90,6 @@ export class ShipmentsController {
     @Body() body: UpdateShipmentDto,
   ) {
     return this.shipmentsService.updateShipment(shipmentId, body);
-  }
-
-  @Patch(':id/deliver')
-  @UseGuards(AuthGuard, RequirePermissionGuard)
-  @RequirePermission(Permission.DELIVER_SHIPMENTS)
-  deliverShipment(@Param('id') shipmentId: string, @Request() req) {
-    const user = req.user;
-    return this.shipmentsService.deliverShipment(user, shipmentId);
   }
 
   @Post(':id/assign')

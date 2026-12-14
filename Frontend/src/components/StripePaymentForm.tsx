@@ -66,7 +66,9 @@ function StripeCheckoutForm({
 
 			<div className="rounded-lg bg-(--bg-color) border border-(--tertiary-color)/30 p-4 text-sm space-y-1.5">
 				<div className="flex justify-between">
-					<span className="text-(--secondary-text)">المبلغ</span>
+					<span className="text-(--secondary-text)">
+						إجمالي المبلغ المستحق
+					</span>
 					<span className="font-medium text-(--primary-text)">
 						{amount.toLocaleString("en-US", {
 							minimumFractionDigits: 2,

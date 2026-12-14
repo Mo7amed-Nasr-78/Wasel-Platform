@@ -1,13 +1,26 @@
 import { privateHttpClient } from "../client/HttpClient";
-import type { CreateDriverForm } from "@/shared/interfaces/Interfaces";
+import type {
+	CreateDriverForm,
+	Driver,
+} from "@/shared/interfaces/Interfaces";
+
+export type DriversQuery = {
+	status?: Driver["status"];
+};
 
 class DriversService {
 	getDriver(driverId: string) {
 		return privateHttpClient.get(`/drivers/${driverId}`);
 	}
 
-	getDrivers() {
-		return privateHttpClient.get("/drivers");
+	getDrivers(query?: DriversQuery) {
+		const params = new URLSearchParams();
+		if (query?.status) params.set("status", query.status);
+		const queryString = params.toString();
+
+		return privateHttpClient.get(
+			queryString ? `/drivers?${queryString}` : "/drivers",
+		);
 	}
 
 	createDriver(formData: CreateDriverForm | FormData) {

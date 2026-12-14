@@ -12,6 +12,9 @@ import { InvoiceService } from './invoice.service';
 import { AuthGuard } from '@/common/guards/jwtAuth.guard';
 import { CreateInvoiceDTO } from './dto/create-invoice.dto';
 import { InvoiceStatus } from '@prisma/client';
+import { Permission } from '../permissions/permissions.constants';
+import { RequirePermission } from '../permissions/require-permission.decorator';
+import { RequirePermissionGuard } from '../permissions/require-permission.guard';
 
 @Controller('invoice')
 @UseGuards(AuthGuard)
@@ -29,6 +32,8 @@ export class InvoiceController {
   }
 
   @Post(':id')
+  @UseGuards(RequirePermissionGuard)
+  @RequirePermission(Permission.CREATE_INVOICES)
   createInvoice(
     @Param('id') shipmentId: string,
     @Body() body: CreateInvoiceDTO,
@@ -37,6 +42,8 @@ export class InvoiceController {
   }
 
   @Patch(':id')
+  @UseGuards(RequirePermissionGuard)
+  @RequirePermission(Permission.UPDATE_INVOICES)
   updateInvoice(
     @Param('id') invoiceId: string,
     @Body('status') status: InvoiceStatus,
@@ -44,7 +51,9 @@ export class InvoiceController {
     return this.invoiceService.updateInvoice(invoiceId, status);
   }
 
-  @Patch(':id')
+  @Delete(':id')
+  @UseGuards(RequirePermissionGuard)
+  @RequirePermission(Permission.DELETE_INVOICES)
   deleteInvoice(@Param('id') invoiceId: string) {
     return this.invoiceService.deleteInvoice(invoiceId);
   }

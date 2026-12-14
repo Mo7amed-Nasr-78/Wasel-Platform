@@ -90,14 +90,16 @@ export default function DashShipmentOffers() {
 							<h2 className="text-2xl font-bold text-(--primary-text)">
 								{shipment.shipmentId}
 							</h2>
-							<Link to={{ pathname: `/dashboard/shipments/${shipment.id}/edit` }}>
-								<Button variant="outline" size="sm" >
-									<PiPencilLine />
-									<span>
-										تعديل
-									</span>
-								</Button>
-							</Link>
+							<Can permissions={["update:shipments"]}>
+								<Link to={{ pathname: `/dashboard/shipments/${shipment.id}/edit` }}>
+									<Button variant="outline" size="sm" >
+										<PiPencilLine />
+										<span>
+											تعديل
+										</span>
+									</Button>
+								</Link>
+							</Can>
 						</div>
 
 						<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

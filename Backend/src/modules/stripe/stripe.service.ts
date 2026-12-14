@@ -76,13 +76,17 @@ export class StripeService {
     destinationAccountId: string,
     currency: string = 'usd',
     metadata?: Record<string, string>,
+    idempotencyKey?: string,
   ): Promise<Stripe.Transfer> {
-    return this.stripe.transfers.create({
-      amount: Math.round(amount * 100),
-      currency,
-      destination: destinationAccountId,
-      metadata,
-    });
+    return this.stripe.transfers.create(
+      {
+        amount: Math.round(amount * 100),
+        currency,
+        destination: destinationAccountId,
+        metadata,
+      },
+      idempotencyKey ? { idempotencyKey } : undefined,
+    );
   }
 
   async createPayout(

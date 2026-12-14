@@ -100,7 +100,7 @@ function DashVerificationOrders() {
 	}
 
 	return (
-		<div className="flex h-full w-full flex-col overflow-hidden">
+		<div className="flex h-full w-full flex-col">
 			<DashHeader title="طلبات التوثيق" />
 
 			<div className="mb-4 rounded-xl border border-(--tertiary-color)/20 bg-(--secondary-color) p-4 shadow-sm">

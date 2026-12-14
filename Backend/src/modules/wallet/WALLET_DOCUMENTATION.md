@@ -149,6 +149,17 @@ const { wallet, transaction } = await walletService.recharge(
 - Amount: Positive (credit)
 - Creates permanent transaction record
 
+#### Stripe wallet top-ups
+
+The amount entered by the user is the net amount credited to the wallet. The
+PaymentIntent charges that amount plus the Stripe processing fee (2.9% + 0.30).
+After `payment_intent.succeeded`, the wallet balance is incremented by the net
+amount, while the transaction ledger records the gross `RECHARGE` and a
+negative `FEE` transaction. Together, those entries equal the wallet balance
+change. For example, a 300.00 top-up charges 309.00, credits 300.00, and records
+transactions of +309.00 (`RECHARGE`) and -9.00 (`FEE`). The PaymentIntent ID
+makes processing idempotent.
+
 ### 4. `withdraw(walletId, amount, bankAccount)`
 
 Debits the wallet for bank transfers.
@@ -599,6 +610,34 @@ async createInvoice(shipmentId: string) {
 
 **Issue**: Transaction history queries slow
 **Solution**: Ensure indexes created. Implement pagination. Consider Redis caching for balance.
+
+## Shipment delivery settlement
+
+The assigned transportation company requests delivery confirmation through
+`POST /shipments/:id/delivery-request`. The shipment owner can inspect request
+history with `GET /shipments/:id/delivery-requests`, list pending requests with
+`GET /delivery-requests/pending`, and confirm or reject a request through
+`POST /delivery-requests/:id/confirm` or
+`POST /delivery-requests/:id/reject`.
+
+Confirmation is atomic: the agreed shipment amount is debited from the owner's
+spendable balance and credited directly to the carrier's available balance.
+The carrier earning transaction is completed and the invoice is marked
+released in the same transaction. This flow records no platform fee and does
+not initiate a Stripe transfer.
+
+The existing admin payout endpoints remain available for other invoices in
+`PAID` status. This delivery-confirmation flow marks its invoice `RELEASED`, so
+it is not included in the pending Stripe payout list. Admins can review other
+invoices awaiting release with
+`GET /wallet/admin/pending-payouts` and release an individual carrier payment
+with `POST /wallet/admin/payouts/:invoiceId/release`. The release uses a stable
+Stripe idempotency key.
+
+Wallet `balance` remains the legacy spendable balance and mirrors
+`availableBalance`; `pendingBalance` is separate and is not withdrawable. The
+shipment settlement migration initializes existing wallets' available balance
+from their current balance.
 
 ## Roadmap
 

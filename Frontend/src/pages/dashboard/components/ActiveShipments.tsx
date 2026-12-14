@@ -1,5 +1,4 @@
 import { useAssignShipment } from "@/api/hooks/shipments/useAssignShipment";
-import { useDeliverShipment } from "@/api/hooks/shipments/useDeliverShipment";
 import { useUserShipments } from "@/api/hooks/user/useUserShipments";
 import { useProps } from "@/components/PropsProvider";
 import { Button } from "@/components/ui/button";
@@ -18,7 +17,12 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import type { Driver, Shipment, Truck } from "@/shared/interfaces/Interfaces";
+import type {
+	Driver,
+	Shipment,
+	ShipmentFilter,
+	Truck,
+} from "@/shared/interfaces/Interfaces";
 import { useMemo, useState } from "react";
 import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import { ReusableDataTable } from "./ReusableDataTable";
@@ -26,17 +30,38 @@ import { PiCheckCircle, PiEye, PiMapPin, PiTruck } from "react-icons/pi";
 import { Link } from "react-router-dom";
 import { useDrivers } from "@/api/hooks/drivers/useDrivers";
 import { useTrucks } from "@/api/hooks/trucks/useTrucks";
-import ConfirmationDialog from "@/pages/dashboard/components/ConfirmationDialog";
 import Can from "@/components/Can";
+import DeliveryRequestDialog from "./DeliveryRequestDialog";
+
+const activeShipmentFilters: ShipmentFilter = {
+	search: "",
+	type: "",
+	urgent: false,
+	status: [
+		"PENDING",
+		"IN_PROGRESS",
+		"IN_TRANSIT",
+		"DELIVERY_REQUESTED",
+		"DELAYED",
+		"CANCELLED",
+		"SUSPENDED",
+	],
+	minWeight: undefined,
+	maxWeight: undefined,
+	pickupAt: undefined,
+	deliveryAt: undefined,
+};
 
 const getStatusBadgeColor = (
 	status:
 		| "PENDING"
 		| "IN_PROGRESS"
 		| "IN_TRANSIT"
+		| "DELIVERY_REQUESTED"
 		| "DELAYED"
 		| "DELIVERED"
 		| "CANCELLED"
+		| "SUSPENDED"
 		| undefined,
 ): {
 	bg: string;
@@ -62,11 +87,35 @@ const getStatusBadgeColor = (
 				text: "text-blue-700",
 				label: "قيد التوصيل",
 			};
+		case "DELIVERY_REQUESTED":
+			return {
+				bg: "bg-amber-500/10",
+				text: "text-amber-700",
+				label: "بانتظار تأكيد التسليم",
+			};
+		case "DELAYED":
+			return {
+				bg: "bg-orange-500/10",
+				text: "text-orange-700",
+				label: "متأخرة",
+			};
 		case "DELIVERED":
 			return {
 				bg: "bg-green-500/10",
 				text: "text-green-700",
 				label: "تم التسليم",
+			};
+		case "CANCELLED":
+			return {
+				bg: "bg-gray-500/10",
+				text: "text-gray-700",
+				label: "ملغاة",
+			};
+		case "SUSPENDED":
+			return {
+				bg: "bg-gray-500/10",
+				text: "text-gray-700",
+				label: "موقوفة",
 			};
 		default:
 			return { bg: "", text: "", label: "" };
@@ -74,37 +123,16 @@ const getStatusBadgeColor = (
 };
 
 function DeliverButton({ shipmentId }: { shipmentId: string | undefined }) {
-	const [isConfirmationOpen, setIsConfirmationOpen] = useState(false);
-	const { mutate: deliverShipment, isPending } =
-		useDeliverShipment(shipmentId);
-
-	const confirmDelivery = () => {
-		deliverShipment(undefined, {
-			onSettled: () => setIsConfirmationOpen(false),
-		});
-	};
-
 	return (
-		<>
+		<DeliveryRequestDialog shipmentId={shipmentId}>
 			<Button
 				size="sm"
 				className="h-9 px-3 rounded-8"
-				onClick={() => setIsConfirmationOpen(true)}
-				disabled={isPending}
+				disabled={!shipmentId}
 			>
 				<PiCheckCircle className="text-lg" />
 			</Button>
-			<ConfirmationDialog
-				isOpen={isConfirmationOpen}
-				onClose={() => setIsConfirmationOpen(false)}
-				onConfirm={confirmDelivery}
-				title="تأكيد تسليم الحمولة"
-				description="هل أنت متأكد من رغبتك في تأكيد تسليم هذه الحمولة؟"
-				confirmLabel="تأكيد التسليم"
-				loadingLabel="جارٍ التسليم..."
-				isLoading={isPending}
-			/>
-		</>
+		</DeliveryRequestDialog>
 	);
 }
 
@@ -115,7 +143,7 @@ function ActiveShipments() {
 		permissions.includes("view:drivers") &&
 		permissions.includes("view:trucks");
 
-	const { data } = useUserShipments();
+	const { data } = useUserShipments(activeShipmentFilters);
 	const { data: driversData } = useDrivers(canLoadDriverAndTruckData);
 	const { data: trucksData } = useTrucks(canLoadDriverAndTruckData);
 	const shipments: Shipment[] | [] = data?.data || [];

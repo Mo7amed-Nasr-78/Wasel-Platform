@@ -32,6 +32,7 @@ import { REDIS_CLIENT } from './shared/services/redis/redis.constants';
 import Redis from 'ioredis';
 import { CompaniesModule } from './modules/companies/companies.module';
 import { TrackingModule } from './modules/tracking/tracking.module';
+import { DeliveryRequestsModule } from './modules/delivery-requests/delivery-requests.module';
 
 @Module({
   imports: [
@@ -67,6 +68,7 @@ import { TrackingModule } from './modules/tracking/tracking.module';
     DriversModule,
     CompaniesModule,
     TrackingModule,
+    DeliveryRequestsModule,
     StripeModule,
     EmailModule,
     NotificationsModule,

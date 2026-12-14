@@ -1,7 +1,16 @@
-import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  Inject,
+  forwardRef,
+  HttpStatus,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '@/database/prisma/prisma.service';
 import { StripeService } from '@/modules/stripe';
 import {
+  InvoiceStatus,
   Wallet,
   Transaction,
   TransactionType,
@@ -17,6 +26,13 @@ import {
   InvalidAmountException,
 } from './exceptions/wallet.exceptions';
 
+const STRIPE_FEE_RATE = 0.029;
+const STRIPE_FIXED_FEE_CENTS = 30;
+
+function centsToDecimal(amountInCents: number): Decimal {
+  return new Decimal((amountInCents / 100).toFixed(2));
+}
+
 @Injectable()
 export class WalletService {
   private readonly logger = new Logger(WalletService.name);
@@ -29,14 +45,36 @@ export class WalletService {
 
   async initializeWallet(userId: string, currency: string = 'USD'): Promise<Wallet> {
     return this.prisma.wallet.create({
-      data: { userId, currency, balance: new Decimal(0) },
+      data: {
+        userId,
+        currency,
+        balance: new Decimal(0),
+        availableBalance: new Decimal(0),
+        pendingBalance: new Decimal(0),
+      },
     });
   }
 
-  async getBalance(userId: string): Promise<Decimal> {
+  async getBalance(userId: string): Promise<{
+    status: HttpStatus.OK,
+    message: string,
+    balance: {
+      total: Decimal;
+      pending: Decimal;
+      available: Decimal;
+    }
+  }> {
     const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
     if (!wallet) throw new WalletNotFoundException(userId);
-    return wallet.balance;
+    return {
+      status: 200,
+      message: 'Balance retrieved',
+      balance: {
+        total: wallet.balance.add(wallet.pendingBalance),
+        available: wallet.availableBalance,
+        pending: wallet.pendingBalance,
+      }
+    };
   }
 
   async getWallet(userId: string): Promise<Wallet> {
@@ -56,17 +94,46 @@ export class WalletService {
   // ──────────────────────────────────────────────
 
   async topUp(userId: string, amount: number, currency: string = 'usd') {
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new InvalidAmountException('Top-up amount must be positive');
+    }
+
+    const netAmountInCents = Math.round(amount * 100);
+    if (!Number.isSafeInteger(netAmountInCents) || netAmountInCents <= 0) {
+      throw new InvalidAmountException('Top-up amount must be at least one cent');
+    }
+
+    const feeAmountInCents =
+      Math.round(netAmountInCents * STRIPE_FEE_RATE) +
+      STRIPE_FIXED_FEE_CENTS;
+    const totalAmountInCents = netAmountInCents + feeAmountInCents;
+    if (!Number.isSafeInteger(totalAmountInCents)) {
+      throw new InvalidAmountException('Top-up amount is too large');
+    }
+
     const wallet = await this.getWallet(userId);
 
     const paymentIntent = await this.stripeService.createPaymentIntent(
-      amount,
-      currency,
-      { userId, walletId: wallet.id },
+      totalAmountInCents / 100,
+      currency.toLowerCase(),
+      {
+        userId,
+        walletId: wallet.id,
+        netAmountInCents: String(netAmountInCents),
+        feeAmountInCents: String(feeAmountInCents),
+      },
     );
 
     this.logger.log(`Top-up PaymentIntent created: ${paymentIntent.id} for user ${userId}`);
 
-    return { clientSecret: paymentIntent.client_secret, paymentIntentId: paymentIntent.id };
+    return {
+      clientSecret: paymentIntent.client_secret,
+      paymentIntentId: paymentIntent.id,
+      netAmount: Number(centsToDecimal(netAmountInCents).toString()),
+      feeAmount: Number(centsToDecimal(feeAmountInCents).toString()),
+      totalAmount: Number(centsToDecimal(totalAmountInCents).toString()),
+      currency: currency.toUpperCase(),
+    };
   }
 
   async handlePaymentIntentSucceeded(pi: any): Promise<void> {
@@ -76,7 +143,45 @@ export class WalletService {
       return;
     }
 
-    const amount = new Decimal(pi.amount_received / 100);
+    const amountReceivedInCents = pi.amount_received;
+    if (!Number.isSafeInteger(amountReceivedInCents) || amountReceivedInCents <= 0) {
+      throw new Error(`Invalid received amount on PaymentIntent ${pi.id}`);
+    }
+
+    const metadataNetAmount = pi.metadata?.netAmountInCents;
+    const metadataFeeAmount = pi.metadata?.feeAmountInCents;
+    let netAmountInCents = amountReceivedInCents;
+    let feeAmountInCents = 0;
+
+    if (metadataNetAmount !== undefined || metadataFeeAmount !== undefined) {
+      if (
+        typeof metadataNetAmount !== 'string' ||
+        !/^\d+$/.test(metadataNetAmount) ||
+        typeof metadataFeeAmount !== 'string' ||
+        !/^\d+$/.test(metadataFeeAmount)
+      ) {
+        throw new Error(`Invalid amount metadata on PaymentIntent ${pi.id}`);
+      }
+
+      netAmountInCents = Number(metadataNetAmount);
+      feeAmountInCents = Number(metadataFeeAmount);
+      const expectedAmountInCents = netAmountInCents + feeAmountInCents;
+
+      if (
+        !Number.isSafeInteger(netAmountInCents) ||
+        netAmountInCents <= 0 ||
+        !Number.isSafeInteger(feeAmountInCents) ||
+        feeAmountInCents < 0 ||
+        !Number.isSafeInteger(expectedAmountInCents) ||
+        expectedAmountInCents !== amountReceivedInCents
+      ) {
+        throw new Error(`PaymentIntent amount metadata does not match ${pi.id}`);
+      }
+    }
+
+    const netAmount = centsToDecimal(netAmountInCents);
+    const feeAmount = centsToDecimal(feeAmountInCents);
+    const grossAmount = centsToDecimal(amountReceivedInCents);
 
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -90,13 +195,16 @@ export class WalletService {
 
         await tx.wallet.update({
           where: { id: walletId },
-          data: { balance: { increment: amount } },
+          data: {
+            balance: { increment: netAmount },
+            availableBalance: { increment: netAmount },
+          },
         });
 
         await tx.transaction.create({
           data: {
             type: TransactionType.RECHARGE,
-            amount,
+            amount: grossAmount,
             status: TransactionStatus.COMPLETED,
             walletId,
             externalTransactionId: pi.id,
@@ -104,11 +212,32 @@ export class WalletService {
             description: `Wallet top-up via Stripe (${pi.id})`,
           },
         });
+
+        if (feeAmountInCents > 0) {
+          await tx.transaction.create({
+            data: {
+              type: TransactionType.FEE,
+              amount: feeAmount.negated(),
+              status: TransactionStatus.COMPLETED,
+              walletId,
+              referenceType: 'stripe_payment_intent',
+              referenceId: pi.id,
+              paymentMethod: 'stripe',
+              description: `Stripe processing fee for wallet top-up (${pi.id})`,
+            },
+          });
+        }
       });
 
-      this.logger.log(`Wallet ${walletId} credited ${amount} from PaymentIntent ${pi.id}`);
+      this.logger.log(
+        `Wallet ${walletId} credited ${netAmount} after ${feeAmount} fee from PaymentIntent ${pi.id}`,
+      );
     } catch (error) {
-      this.logger.error(`Failed to process PaymentIntent ${pi.id}`, error);
+      this.logger.error(
+        `Failed to process PaymentIntent ${pi.id}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw error;
     }
   }
 
@@ -144,16 +273,30 @@ export class WalletService {
         );
       }
 
-      // Debit sender
-      await tx.wallet.update({
-        where: { id: senderWallet.id },
-        data: { balance: { decrement: decimalAmount } },
+      const debit = await tx.wallet.updateMany({
+        where: {
+          id: senderWallet.id,
+          balance: { gte: decimalAmount },
+          availableBalance: { gte: decimalAmount },
+        },
+        data: {
+          balance: { decrement: decimalAmount },
+          availableBalance: { decrement: decimalAmount },
+        },
       });
+      if (debit.count !== 1) {
+        throw new InsufficientFundsException(
+          senderWallet.availableBalance.toNumber(),
+          decimalAmount.toNumber(),
+        );
+      }
 
-      // Credit receiver
       await tx.wallet.update({
         where: { id: receiverWallet.id },
-        data: { balance: { increment: decimalAmount } },
+        data: {
+          balance: { increment: decimalAmount },
+          availableBalance: { increment: decimalAmount },
+        },
       });
 
       const senderTransaction = await tx.transaction.create({
@@ -232,10 +375,23 @@ export class WalletService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      await tx.wallet.update({
-        where: { userId },
-        data: { balance: { decrement: decimalAmount } },
+      const debit = await tx.wallet.updateMany({
+        where: {
+          userId,
+          balance: { gte: decimalAmount },
+          availableBalance: { gte: decimalAmount },
+        },
+        data: {
+          balance: { decrement: decimalAmount },
+          availableBalance: { decrement: decimalAmount },
+        },
       });
+      if (debit.count !== 1) {
+        throw new InsufficientFundsException(
+          user.wallet!.availableBalance.toNumber(),
+          decimalAmount.toNumber(),
+        );
+      }
 
       const withdrawal = await tx.withdrawal.create({
         data: {
@@ -272,7 +428,10 @@ export class WalletService {
           // Reverse the debit
           await this.prisma.wallet.update({
             where: { userId },
-            data: { balance: { increment: decimalAmount } },
+            data: {
+              balance: { increment: decimalAmount },
+              availableBalance: { increment: decimalAmount },
+            },
           });
           await this.prisma.withdrawal.update({
             where: { id: withdrawal.id },
@@ -318,7 +477,10 @@ export class WalletService {
     // Reverse the debit
     await this.prisma.wallet.update({
       where: { id: withdrawal.walletId },
-      data: { balance: { increment: withdrawal.amount } },
+      data: {
+        balance: { increment: withdrawal.amount },
+        availableBalance: { increment: withdrawal.amount },
+      },
     });
 
     await this.prisma.withdrawal.update({
@@ -337,6 +499,136 @@ export class WalletService {
   // ──────────────────────────────────────────────
   //  STRIPE CONNECT
   // ──────────────────────────────────────────────
+
+  async getPendingCarrierPayouts() {
+    return this.prisma.invoice.findMany({
+      where: { status: InvoiceStatus.PAID },
+      include: {
+        shipment: { select: { shipmentId: true } },
+        carrier: {
+          select: {
+            id: true,
+            companyName: true,
+            user: {
+              select: {
+                wallet: {
+                  select: { pendingBalance: true, currency: true },
+                },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { paidAt: 'asc' },
+    });
+  }
+
+  async releaseCarrierPayout(invoiceId: string) {
+    const invoice = await this.prisma.invoice.findUnique({
+      where: { id: invoiceId },
+      include: {
+        carrier: {
+          select: {
+            user: {
+              select: {
+                id: true,
+                stripeAccountId: true,
+                wallet: {
+                  select: { id: true, currency: true, pendingBalance: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!invoice) {
+      throw new NotFoundException('Invoice not found');
+    }
+    if (invoice.status !== InvoiceStatus.PAID) {
+      throw new ConflictException(
+        'Invoice is not awaiting carrier payout',
+      );
+    }
+
+    const carrierUser = invoice.carrier.user;
+    if (!carrierUser.wallet) {
+      throw new WalletNotFoundException(carrierUser.id);
+    }
+    if (!carrierUser.stripeAccountId) {
+      throw new TransactionFailedException(
+        'Carrier does not have a Stripe Connect account',
+      );
+    }
+
+    const transfer = await this.stripeService.createTransfer(
+      invoice.carrierAmount.toNumber(),
+      carrierUser.stripeAccountId,
+      carrierUser.wallet.currency.toLowerCase(),
+      { invoiceId: invoice.id, shipmentId: invoice.shipmentId },
+      `shipment-invoice-${invoice.id}`,
+    );
+
+    const releasedInvoice = await this.prisma.$transaction(async (tx) => {
+      const invoiceUpdate = await tx.invoice.updateMany({
+        where: {
+          id: invoice.id,
+          status: InvoiceStatus.PAID,
+          stripeTransferId: null,
+        },
+        data: {
+          status: InvoiceStatus.RELEASED,
+          stripeTransferId: transfer.id,
+          releasedAt: new Date(),
+        },
+      });
+      if (invoiceUpdate.count !== 1) {
+        throw new ConflictException(
+          'Carrier payout has already been released',
+        );
+      }
+
+      const walletUpdate = await tx.wallet.updateMany({
+        where: {
+          id: carrierUser.wallet!.id,
+          pendingBalance: { gte: invoice.carrierAmount },
+        },
+        data: {
+          pendingBalance: { decrement: invoice.carrierAmount },
+          availableBalance: { increment: invoice.carrierAmount },
+          balance: { increment: invoice.carrierAmount },
+        },
+      });
+      if (walletUpdate.count !== 1) {
+        throw new TransactionFailedException(
+          'Carrier pending balance does not cover this payout',
+        );
+      }
+
+      const earningUpdate = await tx.transaction.updateMany({
+        where: {
+          walletId: carrierUser.wallet.id,
+          referenceType: 'shipment_earning',
+          referenceId: invoice.id,
+          status: TransactionStatus.PENDING,
+        },
+        data: {
+          status: TransactionStatus.COMPLETED,
+          externalTransactionId: transfer.id,
+        },
+      });
+      if (earningUpdate.count !== 1) {
+        throw new TransactionFailedException(
+          'Pending carrier earning transaction was not found',
+        );
+      }
+
+      return tx.invoice.findUniqueOrThrow({ where: { id: invoice.id } });
+    });
+
+    return { invoice: releasedInvoice, transferId: transfer.id };
+  }
 
   async createConnectAccount(userId: string, email: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
